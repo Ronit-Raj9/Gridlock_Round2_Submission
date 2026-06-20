@@ -1,0 +1,9 @@
+check,violations,of,rate_%,interpretation
+status=closed but closed_datetime NULL,3956,7095,55.76,pipeline gap -> close-time analysis unreliable
+status=resolved but resolved_datetime NULL,2,71,2.82,minor; resolved subset tiny
+event_type=planned but cause not event-like,317,467,67.88,construction tagged planned -> definition blur
+closure=True but corridor='Non-corridor'/null,378,676,55.92,closure without route context -> weak for diversion
+closed_datetime earlier than start,4,3141,0.13,timestamp/entry error
+authenticated=no AND status!=active,993,1007,98.61,auth flag ~ mirrors active state (redundant)
+rows with assigned_to_police_id,128,8173,1.57,action field essentially empty -> no deployment label
+missing/zero start coordinates,0,8173,0.0,few; geocode usable

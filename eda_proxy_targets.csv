@@ -1,0 +1,7 @@
+proxy,construction,represents,role,caveat,supports
+closure_needed,requires_road_closure == True,onset flag of disruptive event,TARGET (weak),8.3% positive; usable but not impact-calibrated,OK for 'will this need a closure' classifier
+high_priority,priority == 'High',dispatcher-assigned urgency,TARGET (weak),"subjective, assigned by operator, mild leakage","OK as severity proxy, NOT traffic impact"
+hotspot_intensity,count of incidents per (corridor/junction × time-bin),spatio-temporal incident demand,TARGET (strong),"fully from onset fields, no leakage",BEST: supports hotspot forecasting + pre-positioning
+long_incident,closed-start duration > P75 (where present),operational burden,feature/weak target,only ~38% have closed time -> selection bias,descriptive only
+recurrence_score,historic incident count at the location,chronic-bottleneck signal,FEATURE,safe if computed from past only (time-aware),great predictor for hotspot model
+breakdown_event,event_cause == 'vehicle_breakdown',dominant disruption class,TARGET (descriptive),60% prevalence,honest core use-case of this data

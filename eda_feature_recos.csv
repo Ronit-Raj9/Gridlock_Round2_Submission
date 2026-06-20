@@ -1,0 +1,12 @@
+feature,definition,role,leakage/safety
+hour_bucket,bin hour_ist into night/AM-peak/midday/PM-peak,feature,safe (onset)
+is_weekend,"dow_ist in {Sat,Sun}",feature,safe
+month/season,from start_ist,feature,safe
+is_peak,AM 8-11 / PM 17-21 IST,feature,safe
+loc_recurrence_score,"past incident count at junction/cell (time-aware, expanding)",feature,safe IF only past used
+hotspot_intensity,incidents per corridor/junction × time-bin,TARGET,safe (core forecast label)
+cause_group,"map event_cause -> {breakdown,road_defect,weather,civic_event,accident}",feature,safe
+closure_needed,requires_road_closure,weak target,onset-ish; usable classifier label
+corridor_criticality,external: OSMnx betweenness of corridor (NOT in data),feature(ext),needs external graph
+resolution_delay,closed-start hours,feature/target,LEAKAGE + 38% coverage -> avoid
+completeness_score,# non-null operational fields,audit feature,"describes record quality, not impact"

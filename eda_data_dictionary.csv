@@ -1,0 +1,47 @@
+column,inferred_meaning,lifecycle,leakage_risk,note
+id,unique record id,id/fk,no,identifier only
+event_type,planned vs unplanned flag,onset,no,key categorical
+latitude,incident lat,onset,no,spatial
+longitude,incident lon,onset,no,spatial
+endlatitude,end/secondary lat (mostly 0.0),onset?,no,near-useless
+endlongitude,end/secondary lon (mostly 0.0),onset?,no,near-useless
+address,reverse-geocoded address,onset,no,spatial text
+end_address,end address (91% empty),resolution,low,sparse
+event_cause,cause/category of event,onset,no,key categorical
+requires_road_closure,closure-needed flag,onset/response,MED,candidate proxy
+start_datetime,event onset time,onset,no,temporal
+end_datetime,event end time (94% null),resolution,HIGH,sparse outcome
+status,active/closed/resolved,response/resolution,HIGH,post-event state
+authenticated,verified flag (no==active),response,MED,redundant w/ status
+modified_datetime,last record edit,admin,HIGH,bookkeeping
+map_file,attachment (100% null),meta,-,empty
+direction,flow direction (99.5% null),onset,no,near-empty
+description,free-text note,onset,no,text mining
+veh_type,vehicle type (breakdowns),onset,no,sparse categorical
+veh_no,anonymized plate,onset,no,id-like
+corridor,named corridor / Non-corridor,onset,no,spatial group
+priority,High/Low priority tag,onset/response,MED,candidate proxy
+cargo_material,truck cargo (96.6% null),onset,no,sparse text
+reason_breakdown,breakdown reason (96.6% null),onset,no,sparse text
+age_of_truck,truck age yrs (96.6% null),onset,no,sparse numeric
+created_date,record creation time,admin/onset,no,temporal
+route_path,polyline of route (98% null),onset,no,sparse spatial
+client_id,source system code (1/2),admin,no,code-not-measure
+created_by_id,creating user fk,admin,no,id/fk
+last_modified_by_id,editor user fk,admin,HIGH,id/fk
+assigned_to_police_id,assigned officer fk (98.4% null),response,HIGH,near-empty action
+citizen_accident_id,linked citizen report fk,response,MED,sparse
+comment,(100% null),meta,-,empty
+police_station,jurisdiction station,onset,no,spatial group
+meta_data,(100% null),meta,-,empty
+kgid,govt staff id fk,admin,no,id/fk
+resolved_at_address,resolution place (99% null),resolution,HIGH,near-empty
+resolved_at_latitude,resolution lat (99% null),resolution,HIGH,near-empty
+resolved_at_longitude,resolution lon (99% null),resolution,HIGH,near-empty
+closed_by_id,closer user fk (62% null),resolution,HIGH,id/fk
+closed_datetime,close time (62% null),resolution,HIGH,outcome time
+resolved_by_id,resolver fk (99% null),resolution,HIGH,near-empty
+resolved_datetime,resolve time (99% null),resolution,HIGH,near-empty
+gba_identifier,municipal corp (58% null),onset,no,spatial group
+zone,traffic zone (58% null),onset,no,spatial group
+junction,named junction (69% null),onset,no,spatial group
