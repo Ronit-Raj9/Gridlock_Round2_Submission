@@ -4,7 +4,7 @@ import nbformat as nbf
 from nbconvert.preprocessors import ExecutePreprocessor
 import os
 
-ROOT = "/home/raj/Documents/CODING/Hackathon/Gridlock/Round_2"
+ROOT = os.path.dirname(os.path.abspath(__file__))  # .../ml (build_eda lives in ml/)
 NB_PATH = os.path.join(ROOT, "eda.ipynb")
 
 cells = []
@@ -42,7 +42,7 @@ plt.rcParams["figure.dpi"] = 110
 plt.rcParams["savefig.dpi"] = 130
 plt.rcParams["axes.titleweight"] = "bold"
 
-ROOT = "/home/raj/Documents/CODING/Hackathon/Gridlock/Round_2"
+ROOT = os.path.dirname(os.path.abspath(__file__))  # .../ml (build_eda lives in ml/)
 IMG_DIR = os.path.join(ROOT, "eda_image")
 os.makedirs(IMG_DIR, exist_ok=True)
 CSV = os.path.join(ROOT, "data", "Astram_event_data_anonymized_Astram_event_data_anonymized.csv")
