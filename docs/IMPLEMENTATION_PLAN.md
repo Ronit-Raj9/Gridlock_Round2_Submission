@@ -47,30 +47,88 @@ Each arrow = a clean module boundary with a typed contract (Section 12).
 
 ```
 Round_2/
-├── data/                       # provided CSV (READ-ONLY, never write)
+├── data/                         # provided CSV (READ-ONLY)
+├── configs/                      # exp_*.yaml — one file per experiment (knob presets)
 ├── src/
-│   ├── config.py               # paths, shift defn, params, MAPPLS flag, VULN list, seeds
-│   ├── data_prep.py            # load → clean → dedup → corridor centroids → shift panel
-│   ├── features.py             # cyclical/holiday/lag/rolling/spatial-lag/severity/exposure
-│   ├── forecast.py             # LightGBM-Poisson + NB baseline + conformal + walk-forward
-│   ├── travel_time.py          # get_tt(): haversine | mappls; coverage matrix
-│   ├── mappls.py               # OAuth token + Distance-Matrix + Isopolygon + Routing
-│   ├── optimize.py             # MEXCLP robust+fair (PuLP) + baselines + Erlang staffing
-│   ├── diversion.py            # k-shortest-path detours + IRC barricade spec + signal preempt
-│   ├── simulate.py             # Monte-Carlo what-if coverage / response-time
-│   ├── briefing.py             # GenAI NL shift-briefing (Claude Haiku) + template fallback
-│   └── evaluate.py             # forecast + allocation metrics + face-validity + ablations
+│   ├── config.py                 # ★ Cfg dataclass (ALL knobs) + paths + seeds + USE_MAPPLS + VULN
+│   ├── metrics.py                # ★ SHARED metric_fn (poisson_dev, MAE, Precision@K, PAI, PEI, PICP)
+│   ├── splits.py                 # ★ frozen walk-forward fold indices (deterministic)
+│   ├── data_prep.py              # build_panel(cfg)        [joblib.Memory cached — SLOW, runs once]
+│   ├── features.py               # FEATURE_GROUPS registry + build_features(panel,cfg)  [cached by group-list]
+│   ├── models.py                 # fit/predict: LightGBM poisson/tweedie, statsmodels NB/ZINB, MAPIE conformal
+│   ├── experiment.py             # ★ run_experiment(cfg)->scores · walk_forward · ablate · sweep · log_jsonl
+│   ├── forecast.py               # finalize(cfg): train best on full → write forecast.parquet (the CONTRACT)
+│   ├── travel_time.py  mappls.py  optimize.py  diversion.py  simulate.py  briefing.py  evaluate.py
 ├── app/
-│   ├── precompute.py           # build per-shift frames (forecast+placement+sim) → cache
-│   └── dashboard.py            # Streamlit + pydeck replay UI
-├── artifacts/                  # models.pkl, tt_matrix.npy, frames.pkl, metrics.json
-├── outputs/                    # figures + tables for the deck
-├── notebooks/eda.ipynb         # existing EDA
-├── requirements.txt
-├── run_all.py                  # one command: prep→features→forecast→optimize→sim→precompute
-├── README.md  MODEL_CARD.md  DATASHEET.md
-└── PS2_research.md  IMPLEMENTATION_PLAN.md  PS2.md  (archieve/ holds old research)
+│   ├── precompute.py             # per-shift frames (forecast+placement+sim) → frames.pkl
+│   └── dashboard.py              # Streamlit + pydeck replay UI
+├── notebooks/
+│   ├── eda.ipynb                 # existing EDA
+│   └── lab.ipynb                 # ★ YOUR fast loop: %autoreload + run_experiment + compare experiments.jsonl
+├── artifacts/
+│   ├── cache/                    # joblib.Memory (panel, features) — auto-invalidated by cfg hash
+│   ├── model.pkl  tt_matrix.npy  forecast.parquet  allocation.parquet  frames.pkl  metrics.json
+├── experiments.jsonl             # ★ one row per run: cfg + scores (experiment ledger)
+├── outputs/                      # deck figures + tables
+├── requirements.txt  run_all.py  README.md  MODEL_CARD.md  DATASHEET.md
+└── PS2_research.md  IMPLEMENTATION_PLAN.md  PS2.md   (archieve/ = old research)
 ```
+
+> **★ = the fast-iteration ML lab.** Build these FIRST (Section 1A). Everything ML you tune lives in `lab.ipynb` → `experiment.py`; the rest of the system reads only `forecast.parquet`, so you can iterate the model forever without touching the OR/diversion/dashboard code.
+
+---
+
+## 1A. ML ITERATION LAB — the fast loop (build FIRST; it's your workbench)
+
+**Design rule:** separate the **slow/stable** layers (cache once) from the **fast/churning** layer (the loop you live in). Iteration re-runs ONLY features+model, never data prep.
+
+```
+raw CSV → build_panel(cfg)    → artifacts/cache/   [SLOW: load,QA,dedup,BallTree snap.  joblib.Memory — runs once]
+panel   → build_features(cfg) → artifacts/cache/   [MED:  cached, keyed by cfg.groups]
+features→ walk_forward(cfg)   → scorecard + jsonl  [FAST <30s (<5s with dev_subsample) — THE loop]
+```
+
+**1. One config = every knob (`src/config.py`).** Change behaviour by editing values, never code.
+```python
+from dataclasses import dataclass, field
+@dataclass(frozen=True)
+class Cfg:
+    # DATA
+    dedup_min:int=10; snap_noncorridor:bool=True; shifts:tuple=(6,14,22); offset:bool=True; anomaly_k:float=3.0
+    # FEATURES (toggle groups → instant ablation)
+    groups:tuple=('cyclical','calendar','lags','rolling','spatial','severity')
+    # MODEL
+    objective:str='poisson'; num_leaves:int=31; lr:float=0.03; l2:float=1.0; n_est:int=2000; early_stop:int=100
+    # EVAL
+    seed:int=42; horizon_blocks:int=6; dev_subsample:int|None=None   # e.g. 90 (days) for <5s dev loops
+```
+
+**2. The one-command experiment (`src/experiment.py`).**
+```python
+def run_experiment(cfg) -> dict:
+    panel = build_panel(cfg)                              # cached
+    X, y, exposure, meta = build_features(panel, cfg)     # cached by cfg.groups
+    scores = walk_forward(X, y, exposure, meta, cfg, SPLITS)   # frozen splits + shared metric_fn
+    log_jsonl('experiments.jsonl', {**asdict(cfg), **scores})
+    return scores        # {poisson_dev, mae, precision_at_k, pai, pei, picp}
+```
+Every edit → `run_experiment(cfg)` → see if the number moved. **This loop IS the velocity.**
+
+**3. Frozen splits + ONE shared metric.** `src/splits.py` precomputes deterministic walk-forward folds once (`SPLITS`) → every run comparable. `src/metrics.py::metric_fn` is imported by `forecast`, `evaluate`, AND `dashboard` → zero metric drift.
+
+**4. Caching that auto-invalidates.** `mem = joblib.Memory('artifacts/cache'); build_panel = mem.cache(build_panel)`. Change a *data* knob → only panel+downstream recompute; change only `groups`/model params → panel stays cached (instant). Speed: `cfg.dev_subsample` for <5s dev loops; full for final.
+
+**5. Ablation & sweep = one line each.**
+```python
+for g in cfg.groups: run_experiment(replace(cfg, groups=tuple(x for x in cfg.groups if x!=g)))  # feature value
+import optuna; optuna.create_study(direction='minimize').optimize(objective_from(cfg), n_trials=30)  # tune
+```
+
+**6. Interactive (`notebooks/lab.ipynb`).** `%load_ext autoreload; %autoreload 2`, import from `src/` (never copy-paste). Edit `src/features.py` → re-run a cell instantly. A compare cell reads `experiments.jsonl` → sorted leaderboard of all runs.
+
+**7. Decouple ML from the rest (critical for parallel work).** When a run wins, `forecast.finalize(cfg)` trains it on full data and writes the **`forecast.parquet` contract** (`corridor,date,shift,λ_point,λ_upper`). OR / diversion / dashboard read ONLY that file → you re-tune + overwrite it any time; the other agents never block you and you never block them.
+
+**Definition of done (lab):** `run_experiment(Cfg())` returns a scorecard in <30s; `experiments.jsonl` logs it; flipping one `cfg.groups` entry re-scores without recomputing the panel.
 
 ---
 
@@ -99,11 +157,13 @@ Acceptance: `import lightgbm, spopt, pulp, mapie, lifelines, esda, h3, pydeck, s
 
 **Goal:** turn the 8,173-row event log into a clean, complete **corridor × date × shift panel** with incident counts.
 
+**Iteration:** implement as `build_panel(cfg)` decorated with `joblib.Memory` → runs once, cached. Changing a *data* knob (`cfg.dedup_min`, `cfg.shifts`, `cfg.snap_noncorridor`, `cfg.anomaly_k`, `cfg.offset`) auto-invalidates only this layer; otherwise it's instant. **Never re-run this while tuning features/model.**
+
 Steps:
 1. **Load** `data/Astram_event_data_anonymized_*.csv`.
 2. **Timestamp QA**: parse `start_datetime` UTC→IST (`format='mixed'`); drop the ~116 NaT; flag/clip midnight-batch piles (00:00:00 exact pile-ups) — they distort shift bins.
 3. **Dedup**: exact dup on (`latitude,longitude,start_datetime,corridor`) → drop; near-dup within ±10 min, same corridor + `event_cause` → collapse (tunable; log how many removed).
-4. **Spatial unit = corridor** (research-locked, Jaccard 0.83). Keep the 21 named corridors; **map `Non-corridor` (3,124 rows) to nearest named-corridor centroid by haversine** so their demand isn't lost (document as approximation). Drop rows with no valid Bengaluru coords (~few).
+4. **Spatial unit = corridor** (research-locked, Jaccard 0.83). Keep the 21 named corridors; **map `Non-corridor` (3,124 rows) to nearest named-corridor centroid** — **vectorized via `sklearn.neighbors.BallTree(metric='haversine')` (or `scipy.spatial.cKDTree`), NOT `df.apply()`** (3,124×21 in milliseconds; convert lat/lon→radians for haversine). Document as approximation. Drop rows with no valid Bengaluru coords (~few).
 5. **Corridor centroids**: `centroid_i = median(lat), median(lon)` over that corridor's incidents (median = robust). Persist `corridors.csv` (id, name, centroid, zone, police_station mode).
 6. **Shift binning (3×8h IST)**: S1 `06:00–14:00`, S2 `14:00–22:00`, S3 `22:00–06:00` (config-overridable). Derive `(date, shift_id)`.
 7. **Build complete panel**: Cartesian product `21 corridors × all dates × 3 shifts`; left-join incident counts; **fill missing = 0** (true zeros, not missing). Also aggregate per-cell: `n_incidents`, `n_road_closure`, `n_priority_high`, `breakdown_share`, dominant `event_cause`.
@@ -117,7 +177,7 @@ Definition of done: panel has no nulls in count/exposure; row count = 21 × n_da
 
 ## 4. Feature engineering  (`features.py`)  — Phase 1b, ~1.5h
 
-All features computed **strictly from past** (≤ previous shift), refit-safe, leakage-free. Per corridor, ordered by (date, shift):
+**Iteration:** each group below = a **pure function in a `FEATURE_GROUPS` registry**; `build_features(panel, cfg)` composes only `cfg.groups` (cached, keyed by the group-list). Add/flip a group → instant ablation, no panel recompute. All features computed **strictly from past** (≤ previous shift), refit-safe, leakage-free. Per corridor, ordered by (date, shift):
 
 | Group | Features |
 |---|---|
@@ -139,6 +199,9 @@ Definition of done: no feature uses current/future shift; `X.isna().sum()==0` af
 ## 5. Forecast layer  (`forecast.py`)  — Phase 2, ~4h  ← "highest accuracy" lives here
 
 **Target:** incident count per corridor×shift. Poisson/over-dispersed counts.
+
+### 5.0 Run via the lab loop (Section 1A) — not as a monolith
+Model code lives in `models.py` (thin fit/predict wrappers); the *loop* lives in `experiment.py`. You tune entirely through `run_experiment(cfg)` → `experiments.jsonl` in `lab.ipynb`. `forecast.py` is only the thin **finalize** step: take the winning `cfg`, train on full data, write `forecast.parquet` (`λ_point, λ_upper`) — the contract every downstream agent reads. **This is what lets you keep optimizing the model after the OR/UI is built.**
 
 ### 5.1 Models (select best by walk-forward Poisson deviance)
 1. **LightGBM `objective='poisson'`** — primary. `init_score = log(exposure)` (offset → learns true rate). Small-data-safe params: `num_leaves=31`, `min_child_samples=50`, `learning_rate=0.03`, `n_estimators` via early stopping, `feature_fraction=0.8`, `bagging_fraction=0.8`, `lambda_l2=1.0`, `categorical_feature=[corridor,zone,police_station]`.
@@ -194,13 +257,14 @@ def offered_load(lmbda_per_hr, mean_service_hr): return lmbda_per_hr * mean_serv
 def erlang_c(c, a): ...            # 15-line numpy (PS2_research.md Area R)
 def servers_for_target(a, mu, tau_resp_hr, p_target=0.2): ...  # smallest c s.t. P(wait>tau)<=p_target
 ```
-- `λ` = forecast count / shift-hours; `μ = 1/mean_clearance_hr` from **lifelines `WeibullAFTFitter`** (use the **mean**, not median; AFT handles 94% censoring — `event_observed=1` only when `end_datetime` present).
+- `λ` = **peak-hour rate within the shift**, NOT the 8h average. Erlang-C assumes a *stationary* Poisson rate; an 8h mean (rush + lull) understaffs the peak. Compute the historical hourly profile, take the shift's peak-hour fraction, scale the forecast shift-count to that peak hour (**peak-hour / SIPP approximation, Green-Kolesar-Whitt — already in research**). Keep the 8h shift as the *deployment* unit; use peak-hour λ only for *sizing*.
+- `μ = 1/mean_clearance_hr` from **lifelines `WeibullAFTFitter`** (use the **mean**, not median; AFT handles 94% censoring — `event_observed=1` only when `end_datetime` present).
 - Output `c_i,t` = required units per corridor×shift → coverage requirement + self-consistent busy fraction `q = a/c`.
 
 ### 7.2 Placement — MEXCLP (PuLP), robust + fair
 - Candidate sites = 21 corridor centroids; demand `d_i = lambda_upper` (robust, conformal 90th).
-- **MEXCLP objective** `max Σ_i d_i Σ_k (1-q)q^{k-1} y_{i,k}` s.t. coverage-count, budget `p`, order (`y_{i,k}<=y_{i,k-1}`), `q` from §7.1.
-- **Fairness floor** (linear): `z_i = 1 ∀ i∈VULN` (VULN = bottom-tertile volume ∩ top-tertile betweenness; curated in `config`). Report **Gini of coverage** before/after.
+- **MEXCLP objective — PRE-LINEARIZE (CBC is MILP-only):** precompute static weights `W_k=(1-q)q^{k-1}` as a numpy array, then `max Σ_i d_i Σ_k W_k·y_{i,k}` (constants × binary vars = linear). **Never** put `q**(k-1)` inside the PuLP objective dynamically → `TypeError`/crash. Constraints: coverage-count `Σ_k y_{i,k} ≤ Σ_{j∈N_i} x_j`, budget `Σx_j=p`, order `y_{i,k} ≤ y_{i,k-1}`. `q` from §7.1.
+- **Fairness floor — SOFT, never hard** (a hard `z_i=1 ∀VULN` returns **INFEASIBLE** when `p<|VULN|` or radius too small → empty dashboard). Add slack `S_i≥0`: constraint `z_i + S_i ≥ 1 ∀ i∈VULN`; objective `max(coverage − M·Σ S_i)` with large `M`. Always solvable; prioritizes vulnerable corridors without bricking the app. (VULN = bottom-tertile volume ∩ top-tertile betweenness, in `config`.) Report **Gini of coverage** before/after.
 - **Robust knob**: nominal demand (`lambda_point`) vs robust (`lambda_upper`) → report gap = "price of robustness". (Γ-budget dual = optional stretch; box-upper is the 5-day version.)
 - **Multi-period**: solve per shift; optional relocation-limit `Σ|x_{j,t+1}-x_{jt}|≤2R`.
 - **Baselines for ablation** (via `spopt` where possible): MCLP (q=0), p-median, random, volume-greedy, centroid.
@@ -217,7 +281,7 @@ Definition of done: MEXCLP solves in <5s for 21×21, p sweep 3–15; robust plac
 ## 8. Diversion + barricade  (`diversion.py`)  — Phase 4a, ~2.5h
 
 - **Corridor graph** `G` (networkx DiGraph): nodes = centroids; edges = k-NN adjacency (k=3) or manual ORR/arterial topology; weight = `get_tt`.
-- For each closure (`requires_road_closure` or user-selected): primary detour `nx.shortest_path(G−closed)`; **k alts** `islice(nx.shortest_simple_paths(...), 3)`; **penalty diversify** (×1.4 used edges, re-run); **filter** sharing ≤ 0.5, stretch ≤ 1.5× (Abraham et al.).
+- For each closure (`requires_road_closure` or user-selected): primary detour `nx.shortest_path(G−closed)`; **MVP = primary + ONE penalty alt** (×1.4 the used edges, re-run). *Optional only if time:* k alts via `shortest_simple_paths` + admissibility filter (sharing≤0.5, stretch≤1.5×, Abraham et al.) — **do NOT block on this; cap diversion at ~1h.**
 - **Barricade spec JSON** per closure (IRC SP:55): zones `[advance_warning, taper, buffer, work, termination]`, devices `{type_III_barricades, cones, drums, signs, flagmen, night_lanterns}` scaled by `priority`, `basis:"IRC SP:55"`.
 - **Signal-preempt list** for high-priority detours (corridors/junctions along route).
 - Mappls Routing backend optional for real road detours (same flag).
@@ -232,19 +296,26 @@ Definition of done: for a closed ORR corridor, returns ≥2 distinct admissible 
 
 ## 9. Simulation / what-if  (`simulate.py`)  — Phase 4b, ~2.5h  ← "digital twin"
 
-Monte-Carlo discrete-event-lite, the **validation substitute for missing outcome labels**:
-- For a horizon (next shift / a replayed day): `N=500` runs. Each run: sample incidents `~ Poisson(lambda_i)` per corridor; for each incident, assign **nearest available unit** by `tt`; track response time, **% covered within τ**, unmet count, unit utilization.
-- Compare placements: **optimized vs no-action (current/uniform) vs random vs volume-greedy**.
-- Output KPI distributions + deltas (Δ mean response time, Δ % covered) with CIs.
+**Use an ANALYTICAL expected-value model, NOT a stateful discrete-event sim.** A stateful DES tracking busy/idle units is ~8h to write bug-free, and naïvely picking the "nearest unit" without busy-tracking gives artificially perfect response times. Instead reuse the busy fraction `q` we already computed (a 2-level approximation of **Larson's hypercube queueing model**):
+
+`E[T_i] = (1−q)·t_nearest(i) + q·t_second_nearest(i)`
+
+— with prob `(1−q)` the nearest staged unit is free; with prob `q` it's busy → fall back to the 2nd-nearest. Fully **vectorized numpy** over 21 corridors → instant, no state bugs, academically grounded.
+- Demand-weighted KPIs: `expected_response = Σ_i d_i·E[T_i] / Σ_i d_i`; `coverage% = Σ_i d_i·1[t_nearest≤τ] / Σ_i d_i`.
+- Compare placements: **optimized vs no-action (uniform/current) vs random vs volume-greedy** → Δ response time, Δ coverage = the headline "with-vs-without" demo numbers.
+- *Optional* light Monte-Carlo over incident **counts** (`~Poisson(d_i)`) only for CI bands on the aggregate KPI — response time per incident stays analytical.
 
 ```python
-def montecarlo_eval(lmbda, placement, tt, tau, mu, n=500, seed=0) -> {p_covered, mean_resp, unmet, by_run}
+def expected_response(demand, placement, tt, q, tau) -> {coverage_pct, exp_resp_min, by_corridor}
+    # t1,t2 = 1st/2nd nearest staged-unit travel times per corridor; E[T_i]=(1-q)*t1+q*t2; weight by demand
 ```
-Definition of done: optimized placement shows **statistically lower mean response time + higher coverage** than no-action across runs; produces the headline "with vs without" demo numbers (clearly labeled *simulated*).
+Definition of done: optimized placement shows **lower demand-weighted expected response + higher coverage** than no-action; runs <1s; labeled *modeled (Larson 2-level approx)*, not measured.
 
 ---
 
-## 10. GenAI shift-briefing  (`briefing.py`)  — Phase 6a, ~2h
+## 10. Shift-briefing  (`briefing.py`)  — Phase 6a, **~30 min (template)** / +optional LLM
+
+> **Ship the deterministic template FIRST** (jinja/f-string from the optimizer JSON, ~20–30 min) — it renders the "orders" card and never blocks. **Treat the live Claude Haiku call as OPTIONAL/post-deadline polish, NOT core** — structured-output parsing + API edge cases ≈ 2h you don't have today, and judges score the ML/OR traffic system, not an LLM wrapper. The template covers the demo; wire Haiku only if everything else is done.
 
 - **Input** = optimizer JSON (per corridor: forecast, units, expected_response, top risks) + sim KPIs.
 - **Claude Haiku 4.5** (`claude-haiku-4-5`) via `anthropic` SDK, **structured output** (orders schema) + short NL summary. System prompt: *"Use ONLY numbers in the JSON. Recommendation for a human officer to approve — never a command."*
@@ -265,7 +336,9 @@ Definition of done: given an allocation JSON, returns a grounded plain-language 
 - **pydeck layers**: `ColumnLayer`/`H3HexagonLayer` corridor risk (height/color = `lambda_upper`), `ScatterplotLayer` placed units, `ArcLayer` unit→corridor assignment, `PathLayer` diversions, `PolygonLayer` isochrone coverage (Mappls Isopolygon or haversine circle).
 - **Left rail — action cards**: *"Corridor X: predicted N incidents this shift → stage k units (from Y); covers M corridors; expected response t min"* + the GenAI briefing + **Approve/Edit**.
 - **KPI strip**: predicted incidents, **coverage %**, **expected response time**, **with-vs-without delta** (from sim).
-- **Controls**: `#units (p)` slider (pick precomputed variant or live re-solve MEXCLP — fast), `τ` radius, **robust on/off**, **Mappls/haversine toggle**, **close-a-corridor** what-if (triggers diversion + sim delta).
+- **Naming (theme alignment — critical):** label incidents **"Unplanned Micro-Events"** everywhere (NOT "vehicle breakdowns") so the UI reads as Theme-2 "event-driven congestion," not Theme-1.
+- **Controls**: `#units (p)` slider (live re-solve MEXCLP — fast), `τ` radius, **robust on/off**, **Mappls/haversine toggle**, **close-a-corridor** what-if (→ diversion + sim delta), and **★ "Inject Planned Event (rally / concert / VIP)"** — spike a chosen corridor's `d_i` to max → MEXCLP instantly reallocates units + triggers barricade/diversion for that zone. **This single toggle proves you solved the literal text of Theme 2 (Planned + Unplanned) — highest-leverage demo feature.**
+- **State management**: cache frames with `@st.cache_data`; the slider only **swaps the data pointer** for pydeck (layers pre-built; ≤21 corridors = tiny payload) → no main-thread recompute, no flicker/stutter during the screen recording.
 - **Failure-proofing**: all data local/cached → runs **offline**; record an MP4 fallback.
 
 Definition of done: replay scrubs smoothly (pre-cached), toggles work, action cards + briefing render, "close corridor" shows a detour + sim delta. **Demo runs with wifi off.**
@@ -275,6 +348,11 @@ Definition of done: replay scrubs smoothly (pre-cached), toggles work, action ca
 ## 12. Module contracts (so pieces compose)
 
 ```python
+# Cfg:          frozen dataclass — ALL data/feature/model/eval knobs (one hashable object)
+# SPLITS:       frozen list[(train_idx, test_idx)] walk-forward folds (deterministic)
+# metric_fn:    (y_true, y_pred) -> dict   SHARED by forecast/evaluate/dashboard (no drift)
+# run_experiment(cfg) -> scores ; appends one row to experiments.jsonl
+# build_panel(cfg) / build_features(panel,cfg)  : joblib.Memory-cached
 # panel row:    corridor_id, date, shift_id, n_incidents(int), exposure(float), + severity aggs
 # features:     X(DataFrame), y(Series int), exposure(Series), meta(corridor_id,date,shift_id)
 # forecast out: corridor_id, date, shift_id, lambda_point(float), lambda_upper(float)
@@ -317,17 +395,17 @@ Definition of done: every claim on a slide has a figure in `outputs/`.
 
 ## 15. Timeline, critical path, parallelization, cut order
 
-**Total ≈ 30–32h of build.** Critical path (must be serial): `setup → data_prep → features → forecast → optimize → precompute → dashboard`. Add-ons hang off `forecast/optimize` and can be built in parallel if ≥2 people.
+**Total ≈ 24–25h after triage (was 30–32) → ~5h buffer for env bugs + a flawless demo recording.** Critical path (serial): `setup → data_prep → features → forecast → optimize → precompute → dashboard`. Add-ons hang off `forecast/optimize` and parallelize if ≥2 people.
 
 | Phase | Task | Hours | Depends on |
 |---|---|---|---|
 | 0 | Env + install | 0.5 | — |
-| 1 | data_prep + features | 3.0 | 0 |
-| 2 | forecast + backtest + conformal | 4.0 | 1 |
+| 1 | **ML lab core**: `config(Cfg)` + `metrics` + `splits` + `data_prep`(cached) + `features`(registry) | 3.0 | 0 |
+| 2 | **ML lab loop**: `models` + `experiment`(run_experiment/walk_forward) + `lab.ipynb` → iterate → `forecast.finalize`→`forecast.parquet` | 4.0 | 1 |
 | 3 | travel_time + optimize (MEXCLP+Erlang+robust+fair) | 5.0 | 1 (2 for demand) |
-| 4 | diversion+barricade (2.5) ‖ simulate (2.5) | 5.0 | 3 |
-| 5 | precompute + dashboard + replay | 6.0 | 2,3,4 |
-| 6 | GenAI briefing (2) ‖ evaluate+figures (2) | 4.0 | 3,(5 for briefing input) |
+| 4 | diversion (1.0, primary+1 alt) ‖ simulate (analytical E[T], 1.0) | 2.0 | 3 |
+| 5 | precompute + dashboard + replay + **Inject-Planned-Event toggle** | 6.0 | 2,3,4 |
+| 6 | template briefing (0.5) ‖ evaluate+figures (2) | 2.5 | 3,(5) |
 | 7 | README + model card + video + deck | 4.0 | 5,6 |
 
 **If solo & behind — cut order (drop from the bottom, keep the spine):**
