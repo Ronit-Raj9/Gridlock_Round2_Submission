@@ -1,0 +1,43 @@
+{
+  "best_objective": "poisson",
+  "walk_forward": {
+    "poisson_dev": 1.0874389656856076,
+    "mae": 0.6628637420251221,
+    "rmse": 1.0227183515485663,
+    "precision_at_k": 0.6236220472440945,
+    "pai": 1.9725330880943623,
+    "pei": 0.6186253795610247,
+    "n_folds": 5,
+    "n_test_rows": 8001
+  },
+  "baselines": {
+    "seasonal_naive": {
+      "poisson_dev": 1.7579180900979383,
+      "precision_at_k": 0.5879265091863517
+    },
+    "hist_mean": {
+      "poisson_dev": 1.1361896308681796,
+      "precision_at_k": 0.6194225721784777
+    },
+    "uniform": {
+      "poisson_dev": 1.620737458597216,
+      "precision_at_k": 0.3763779527559055
+    }
+  },
+  "beats_all_baselines_poisson_dev": true,
+  "beats_all_baselines_precision_at_k": true,
+  "picp_0.90": 0.9172568172568173,
+  "all_objectives": {
+    "poisson": {
+      "poisson_dev": 1.0874389656856076,
+      "precision_at_k": 0.6236220472440945
+    },
+    "tweedie": {
+      "poisson_dev": 1.0930208346767263,
+      "precision_at_k": 0.6230971128608924
+    }
+  },
+  "n_corridors": 21,
+  "n_dates": 152,
+  "n_rows": 9576
+}

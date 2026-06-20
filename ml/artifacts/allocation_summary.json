@@ -1,0 +1,62 @@
+{
+  "coverage_pct": 90.4647983595352,
+  "expected_coverage_pct": 76.14427191144219,
+  "gini": 0.24230485545181413,
+  "exp_resp_min": 8.165805122768623,
+  "q": 0.17761312829815082,
+  "p": 8,
+  "vuln": [
+    0,
+    4,
+    16
+  ],
+  "slack_total": 0.0,
+  "vs_baselines": {
+    "random": 65.74248120300753,
+    "volume": 74.16267942583733,
+    "mclp": 92.37012987012987,
+    "no_action": 48.89354066985646
+  },
+  "sim_table": {
+    "optimized": {
+      "coverage_pct": 90.4647983595352,
+      "exp_resp_min": 8.165805122768623,
+      "d_coverage_pct_vs_base": 41.57125768967873,
+      "d_exp_resp_min_vs_base": -3.1690944434148385
+    },
+    "random": {
+      "coverage_pct": 65.74248120300753,
+      "exp_resp_min": 10.025140697926279,
+      "d_coverage_pct_vs_base": 16.848940533151065,
+      "d_exp_resp_min_vs_base": -1.3097588682571821
+    },
+    "volume": {
+      "coverage_pct": 74.16267942583733,
+      "exp_resp_min": 8.649906455349223,
+      "d_coverage_pct_vs_base": 25.269138755980862,
+      "d_exp_resp_min_vs_base": -2.684993110834238
+    },
+    "mclp": {
+      "coverage_pct": 92.37012987012987,
+      "exp_resp_min": 7.890781252738717,
+      "d_coverage_pct_vs_base": 43.47658920027341,
+      "d_exp_resp_min_vs_base": -3.4441183134447444
+    },
+    "no_action": {
+      "coverage_pct": 48.89354066985646,
+      "exp_resp_min": 11.334899566183461,
+      "d_coverage_pct_vs_base": 0.0,
+      "d_exp_resp_min_vs_base": 0.0
+    }
+  },
+  "mode": "per_cell",
+  "service_note": {
+    "mean_service_hr": 2.4195745190737403,
+    "n_observed": 3135,
+    "n_event": 2454,
+    "horizon_hr": 3.0,
+    "empirical_onscene_hr": 0.852370715293059,
+    "method": "weibull_aft_rmst",
+    "note": "WeibullAFTFitter restricted mean (RMST<=3.0h) over 2454 on-scene clearances; rho=0.67; empirical on-scene mean=0.85h; 62% never-closed -> SENSITIVITY: unbounded AFT mean ill-defined under censoring, RMST used."
+  }
+}

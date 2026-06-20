@@ -1,0 +1,226 @@
+{
+  "10": {
+    "primary": [
+      1,
+      8,
+      16,
+      17,
+      4,
+      2,
+      20
+    ],
+    "alt": [
+      1,
+      7,
+      8,
+      16,
+      17,
+      5,
+      2,
+      20
+    ],
+    "barricade": {
+      "basis": "IRC SP:55",
+      "corridor": 10,
+      "priority": 1,
+      "zones": [
+        "advance_warning",
+        "taper",
+        "buffer",
+        "work",
+        "termination"
+      ],
+      "devices": {
+        "type_III": 8,
+        "cones": 24,
+        "drums": 12,
+        "signs": 10,
+        "flagmen": 4,
+        "night_lanterns": 16
+      }
+    },
+    "preempt": [
+      8,
+      16,
+      17,
+      4,
+      2
+    ],
+    "src": 1,
+    "dst": 20,
+    "stretch_min": {
+      "primary": 72.92,
+      "alt": 76.76
+    }
+  },
+  "18": {
+    "primary": [
+      9,
+      20,
+      14
+    ],
+    "alt": [
+      9,
+      20,
+      2,
+      14
+    ],
+    "barricade": {
+      "basis": "IRC SP:55",
+      "corridor": 18,
+      "priority": 1,
+      "zones": [
+        "advance_warning",
+        "taper",
+        "buffer",
+        "work",
+        "termination"
+      ],
+      "devices": {
+        "type_III": 8,
+        "cones": 24,
+        "drums": 12,
+        "signs": 10,
+        "flagmen": 4,
+        "night_lanterns": 16
+      }
+    },
+    "preempt": [
+      20
+    ],
+    "src": 9,
+    "dst": 14,
+    "stretch_min": {
+      "primary": 29.54,
+      "alt": 39.1
+    }
+  },
+  "2": {
+    "primary": [
+      14,
+      20,
+      10,
+      5
+    ],
+    "alt": [
+      14,
+      18,
+      20,
+      10,
+      5
+    ],
+    "barricade": {
+      "basis": "IRC SP:55",
+      "corridor": 2,
+      "priority": 2,
+      "zones": [
+        "advance_warning",
+        "taper",
+        "buffer",
+        "work",
+        "termination"
+      ],
+      "devices": {
+        "type_III": 6,
+        "cones": 18,
+        "drums": 9,
+        "signs": 8,
+        "flagmen": 3,
+        "night_lanterns": 12
+      }
+    },
+    "preempt": [
+      20,
+      10
+    ],
+    "src": 14,
+    "dst": 5,
+    "stretch_min": {
+      "primary": 41.2,
+      "alt": 45.31
+    }
+  },
+  "3": {
+    "primary": [
+      18,
+      14,
+      2,
+      6
+    ],
+    "alt": [
+      18,
+      14,
+      2,
+      0,
+      6
+    ],
+    "barricade": {
+      "basis": "IRC SP:55",
+      "corridor": 3,
+      "priority": 2,
+      "zones": [
+        "advance_warning",
+        "taper",
+        "buffer",
+        "work",
+        "termination"
+      ],
+      "devices": {
+        "type_III": 6,
+        "cones": 18,
+        "drums": 9,
+        "signs": 8,
+        "flagmen": 3,
+        "night_lanterns": 12
+      }
+    },
+    "preempt": [
+      14,
+      2
+    ],
+    "src": 18,
+    "dst": 6,
+    "stretch_min": {
+      "primary": 37.1,
+      "alt": 42.24
+    }
+  },
+  "9": {
+    "primary": [
+      18,
+      20
+    ],
+    "alt": [
+      18,
+      14,
+      20
+    ],
+    "barricade": {
+      "basis": "IRC SP:55",
+      "corridor": 9,
+      "priority": 3,
+      "zones": [
+        "advance_warning",
+        "taper",
+        "buffer",
+        "work",
+        "termination"
+      ],
+      "devices": {
+        "type_III": 4,
+        "cones": 12,
+        "drums": 6,
+        "signs": 5,
+        "flagmen": 2,
+        "night_lanterns": 8
+      }
+    },
+    "preempt": [],
+    "src": 18,
+    "dst": 20,
+    "stretch_min": {
+      "primary": 16.4,
+      "alt": 27.01
+    }
+  }
+}

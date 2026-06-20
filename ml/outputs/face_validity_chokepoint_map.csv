@@ -1,0 +1,6 @@
+chokepoint,host_corridor_id,host_corridor,dist_km,in_topk
+Silk Board,7,Hosur Road,0.46,False
+Hebbal,2,Bellary Road 1,2.7,True
+Mahadevapura,12,ORR East 2,2.66,False
+Marathahalli,12,ORR East 2,1.5,False
+St John,8,IRR(Thanisandra road),0.29,False

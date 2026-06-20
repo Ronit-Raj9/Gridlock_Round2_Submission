@@ -1,0 +1,22 @@
+corridor_id,name,lat,lon,zone,police_station
+0,Airport New South Road,13.0289793,77.632317,North Zone 1,Hennuru
+1,Bannerghata Road,12.9002201,77.59995660000001,South Zone 2,Mico Layout
+2,Bellary Road 1,13.014567849999999,77.5848282,North Zone 2,Sadashivanagar
+3,Bellary Road 2,13.09905505,77.59894985,North Zone 2,Yelahanka
+4,CBD 1,12.9808082,77.6074055,Central Zone 2,Shivajinagar
+5,CBD 2,12.9830282,77.59635145,Central Zone 2,Cubbon Park
+6,Hennur Main Road,13.041338249999999,77.62492585000001,North Zone 1,Hennuru
+7,Hosur Road,12.9136557,77.62502555,South Zone 2,Madiwala
+8,IRR(Thanisandra road),12.931692049999999,77.62300605,South Zone 2,Adugodi
+9,Magadi Road,12.9874824,77.5187908,West Zone 1,Kamakshipalya
+10,Mysore Road,12.961928700000001,77.5660416,Central Zone 2,Byatarayanapura
+11,ORR East 1,12.926154,77.676723,East Zone 1,HAL Old Airport
+12,ORR East 2,12.96950475,77.70061045,East Zone 1,HAL Old Airport
+13,ORR North 1,13.0265926,77.63649985,North Zone 1,Banaswadi
+14,ORR North 2,13.043624699999999,77.55396335,North Zone 2,Jalahalli
+15,ORR West 1,12.9173176,77.56437385000001,South Zone 1,Banashankari
+16,Old Airport Road,12.9592719,77.6546997,Central Zone 1,Jeevanbheemanagar
+17,Old Madras Road,12.9789117,77.6263649,Central Zone 1,Banaswadi
+18,Tumkur Road,13.03203291,77.5347102,West Zone 1,Yeshwanthpura
+19,Varthur Road,12.956285099999999,77.71566695,East Zone 1,HAL Old Airport
+20,West of Chord Road,12.984894149999999,77.54907445,West Zone 2,Byatarayanapura
