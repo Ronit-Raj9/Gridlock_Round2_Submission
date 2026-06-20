@@ -1,0 +1,146 @@
+{
+  "bengaluru_traffic_resources": {
+    "version": "1.0",
+    "last_updated": "2024-03-07",
+    "description": "Bengaluru Traffic Police operational resource pool",
+    "personnel": {
+      "total_strength": 500,
+      "on_duty_pct": 0.75,
+      "available": 375,
+      "reserve_buffer": 50,
+      "deployable_now": 325,
+      "shift_duration_hours": 8
+    },
+    "recovery_vehicles": {
+      "heavy_tow_trucks": {
+        "total": 12,
+        "available": 9,
+        "deployment_time_min": 20,
+        "compatible_vehicles": [
+          "truck",
+          "heavy_vehicle",
+          "ksrtc_bus"
+        ]
+      },
+      "light_tow_trucks": {
+        "total": 35,
+        "available": 28,
+        "deployment_time_min": 10,
+        "compatible_vehicles": [
+          "bmtc_bus",
+          "lcv",
+          "private_bus",
+          "private_car",
+          "auto"
+        ]
+      },
+      "crane_units": {
+        "total": 4,
+        "available": 3,
+        "deployment_time_min": 35,
+        "compatible_vehicles": [
+          "truck",
+          "heavy_vehicle"
+        ]
+      }
+    },
+    "traffic_control": {
+      "barricades": {
+        "total": 2000,
+        "available": 1800
+      },
+      "traffic_cones": {
+        "total": 5000,
+        "available": 4500
+      },
+      "vms_boards": {
+        "total": 25,
+        "available": 22
+      },
+      "signal_override_units": {
+        "total": 50,
+        "available": 45
+      },
+      "speed_calming_devices": {
+        "total": 200,
+        "available": 180
+      }
+    },
+    "communication": {
+      "control_room_lines": 12,
+      "field_radio_units": 150,
+      "drone_units": {
+        "total": 5,
+        "available": 4,
+        "endurance_min": 45,
+        "range_km": 3
+      }
+    },
+    "corridors": {
+      "key_corridors": [
+        "ORR East 1",
+        "ORR East 2",
+        "ORR North 1",
+        "ORR North 2",
+        "ORR West 1",
+        "Tumkur Road",
+        "Bellary Road 1",
+        "Bellary Road 2",
+        "Hosur Road",
+        "Mysore Road",
+        "Bannerghata Road",
+        "Old Madras Road",
+        "Varthur Road",
+        "CBD 1",
+        "CBD 2"
+      ],
+      "bottleneck_nodes": {
+        "Silk Board": {
+          "lat": 12.9173,
+          "lon": 77.623,
+          "capacity_pcu_hr": 2200
+        },
+        "Hebbal Flyover": {
+          "lat": 13.0359,
+          "lon": 77.597,
+          "capacity_pcu_hr": 3100
+        },
+        "KR Puram Bridge": {
+          "lat": 13.0025,
+          "lon": 77.695,
+          "capacity_pcu_hr": 1800
+        },
+        "Marathahalli": {
+          "lat": 12.9566,
+          "lon": 77.7011,
+          "capacity_pcu_hr": 2500
+        },
+        "Koramangala 5th Block": {
+          "lat": 12.9352,
+          "lon": 77.6146,
+          "capacity_pcu_hr": 1600
+        },
+        "Whitefield Junc": {
+          "lat": 12.9699,
+          "lon": 77.7499,
+          "capacity_pcu_hr": 1900
+        },
+        "Electronic City": {
+          "lat": 12.8452,
+          "lon": 77.6602,
+          "capacity_pcu_hr": 2800
+        },
+        "Yeshwanthpur": {
+          "lat": 13.0266,
+          "lon": 77.5543,
+          "capacity_pcu_hr": 2100
+        },
+        "Nayandanahalli": {
+          "lat": 12.9472,
+          "lon": 77.5289,
+          "capacity_pcu_hr": 1700
+        }
+      }
+    }
+  }
+}
