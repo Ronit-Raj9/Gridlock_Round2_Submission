@@ -31,7 +31,22 @@ APPROVAL_DISCLAIMER = (
     "Forecast = modeled incident risk (not measured delay); response times are "
     "modeled (Larson 2-level approximation), to be confirmed by the duty officer."
 )
-_LLM_MODEL = "claude-haiku-4-5"
+def _llm_model() -> str:
+    model = (os.environ.get("PRAHARI_LLM_MODEL") or "gpt-4o-mini").strip()
+    provider = (os.environ.get("PRAHARI_LLM_PROVIDER") or "openai").lower()
+    if "/" in model:
+        return model
+    prefixes = {"openai": "openai", "anthropic": "anthropic", "google": "gemini", "gemini": "gemini"}
+    return f"{prefixes.get(provider, provider)}/{model}"
+
+
+def _llm_available() -> bool:
+    return bool(
+        os.environ.get("OPENAI_API_KEY")
+        or os.environ.get("ANTHROPIC_API_KEY")
+        or os.environ.get("GEMINI_API_KEY")
+        or os.environ.get("GOOGLE_API_KEY")
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -304,14 +319,15 @@ def grounding_ok(text: str, alloc_json: dict, orders: list[dict]) -> bool:
 # ---------------------------------------------------------------------------
 
 def _llm_summary(alloc_json: dict, orders: list[dict]) -> str | None:
-    """Try the Claude Haiku path; return grounded text or None on ANY problem."""
-    if not os.environ.get("ANTHROPIC_API_KEY"):
+    """Try litellm.completion; return grounded text or None on ANY problem."""
+    if not _llm_available():
         return None
     try:
         import json as _json
 
-        import anthropic
+        import litellm
 
+        litellm.drop_params = True
         payload = {
             "event_label": EVENT_LABEL,
             "coverage_pct": alloc_json.get("coverage_pct"),
@@ -336,13 +352,24 @@ def _llm_summary(alloc_json: dict, orders: list[dict]) -> str | None:
         )
         user = ("Write the briefing as plain text (<=140 words). JSON:\n"
                 + _json.dumps(payload, default=str))
-        client = anthropic.Anthropic()
-        resp = client.messages.create(
-            model=_LLM_MODEL, max_tokens=400, temperature=0.0,
-            system=system, messages=[{"role": "user", "content": user}],
+        api_key = (
+            os.environ.get("OPENAI_API_KEY")
+            or os.environ.get("ANTHROPIC_API_KEY")
+            or os.environ.get("GEMINI_API_KEY")
+            or os.environ.get("GOOGLE_API_KEY")
         )
-        text = "".join(
-            b.text for b in resp.content if getattr(b, "type", None) == "text").strip()
+        resp = litellm.completion(
+            model=_llm_model(),
+            messages=[
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            max_tokens=400,
+            temperature=0.0,
+            timeout=float(os.environ.get("PRAHARI_LLM_TIMEOUT_S", "30")),
+            api_key=api_key,
+        )
+        text = (resp.choices[0].message.content or "").strip()
         if not text:
             return None
         # GROUNDING-VERIFY: every number in the text must exist in the JSON.
