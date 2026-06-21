@@ -1,0 +1,106 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+@import '../styles/tokens.css';
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: var(--font-sans), system-ui, sans-serif;
+  --font-mono: var(--font-mono), ui-monospace, monospace;
+  --color-primary: #0052ff;
+  --color-background: #ffffff;
+  --color-foreground: #0a0b0d;
+  --color-border: #eef0f3;
+  --color-muted-foreground: #9397a0;
+  --radius-card: 20px;
+}
+
+@layer base {
+  * {
+    @apply border-[#EEF0F3] outline-[rgba(0,82,255,0.35)];
+    scrollbar-width: thin;
+    scrollbar-color: #c8ccd2 transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: #c8ccd2;
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: #9397a0;
+  }
+
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  html,
+  body {
+    height: 100%;
+  }
+  body {
+    @apply bg-white text-[#0A0B0D];
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+@layer utilities {
+  .scroll-pane {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+
+  .scroll-pane--drawer {
+    scrollbar-width: thin;
+    scrollbar-color: #dcdfe4 transparent;
+  }
+
+  .scroll-pane--drawer::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .scroll-pane--drawer::-webkit-scrollbar-thumb {
+    background-color: #dcdfe4;
+    border-radius: 999px;
+  }
+
+  .scroll-pane--drawer::-webkit-scrollbar-thumb:hover {
+    background-color: #9397a0;
+  }
+
+  /* MapLibre in flex layouts — canvas must track container size */
+  .maplibregl-map {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .maplibregl-canvas {
+    width: 100% !important;
+    height: 100% !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
