@@ -1,0 +1,1 @@
+"""Sarvam voice I/O adapters (Saaras STT · Bulbul TTS)."""
