@@ -56,7 +56,7 @@ def main():
     _step("evaluate.run_all_reports", lambda: evaluate.run_all_reports())
 
     # 5) PRODUCT: precompute dashboard frames
-    from app import precompute
+    from backend import precompute
     _step("precompute.build_frames", lambda: precompute.build_frames(cfg))
 
     print(f"\n========== run_all DONE in {time.perf_counter() - t0:.1f}s ==========")
