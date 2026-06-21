@@ -1,0 +1,49 @@
+# Praharī backend — multi-stage, aisehack-compatible runtime.
+# Needs libgomp1 for LightGBM; CBC for PuLP MEXCLP solves.
+FROM python:3.12-slim AS builder
+
+WORKDIR /build
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+# Runtime ML/OR stack (curated from aisehack — excludes geopandas/streamlit/notebook deps)
+RUN pip install --no-cache-dir --prefix=/install \
+    numpy==2.4.6 pandas==2.3.3 scipy==1.17.1 scikit-learn==1.8.0 pyarrow==23.0.1 \
+    lightgbm==4.6.0 statsmodels==0.14.6 MAPIE==1.4.1 lifelines==0.30.3 holidays==0.99 joblib==1.5.3 \
+    networkx==3.6.1 shapely==2.1.2 PuLP==3.3.2 \
+    fastapi "uvicorn[standard]" sse-starlette orjson pydantic-settings httpx redis asyncpg
+
+FROM python:3.12-slim AS runtime
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgomp1 \
+    coinor-cbc \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /install /usr/local
+
+# ml core + FastAPI service
+COPY ml/ ./ml/
+COPY backend/ ./backend/
+
+# Artifacts are baked in for contest/offline; override via volume in prod if needed.
+COPY ml/artifacts/ ./ml/artifacts/
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PRAHARI_ENV=production
+
+RUN useradd --create-home --shell /bin/bash appuser \
+    && chown -R appuser:appuser /app
+USER appuser
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready')" || exit 1
+
+CMD ["python", "-m", "uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000"]

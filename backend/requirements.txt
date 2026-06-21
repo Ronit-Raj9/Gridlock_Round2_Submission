@@ -1,0 +1,21 @@
+# Praharī backend (FastAPI stack).
+# NOTE: the ml/ core deps (lightgbm, pulp, mapie, geopandas, lifelines, scipy,
+# spopt, pandas, numpy, pyarrow ...) come from the aisehack conda env. Install
+# this ON TOP of that env:
+#   /home/raj/anaconda3/envs/aisehack/bin/pip install -r backend/requirements.txt
+
+fastapi
+uvicorn[standard]
+sse-starlette
+orjson
+pydantic-settings
+httpx
+litellm
+redis            # Valkey-compatible client (optional, behind PRAHARI_ENABLE_VALKEY)
+asyncpg          # PostgreSQL pool (optional, behind PRAHARI_ENABLE_DB)
+pyarrow          # parquet (also pulled by ml/ env)
+pandas
+numpy
+
+# --- dev / test ---
+pytest
