@@ -26,14 +26,13 @@ All commands use the project's `aisehack` conda environment **explicitly** (no
 #    -> simulation -> evaluation pack -> precomputed dashboard frames
 /home/raj/anaconda3/envs/aisehack/bin/python ml/run_all.py
 
-# 2. launch the operator dashboard
-/home/raj/anaconda3/envs/aisehack/bin/streamlit run app/dashboard.py
+# 2. UI = Next.js (frontend/ — to build per docs/PRODUCTION_STACK.md §10), served over the FastAPI backend.
+#    Streamlit dropped; old demo archived at docs/archieve/streamlit_dashboard.py.bak
 
 # ML iteration: open ml/notebooks/lab.ipynb (kernel: aisehack)
 ```
 
-> `run_all.py` and `app/dashboard.py` are produced by the orchestrator / dashboard
-> agent. Until then you can run any stage directly — each module has a `__main__`:
+> `ml/run_all.py` is produced by the orchestrator. Until then you can run any stage directly — each module has a `__main__`:
 
 ```bash
 # forecast model (writes artifacts/forecast.parquet + metrics.json)
@@ -89,8 +88,8 @@ Install (if recreating the environment):
 | `src/travel_time.py`, `src/optimize.py`, `src/simulate.py` | MEXCLP + Erlang-C + robust/fair + what-if | Agent 2 |
 | **`src/diversion.py`** | corridor graph, detours, **IRC SP:55** barricades, signal-preempt | **Agent 3** |
 | **`src/evaluate.py`** | forecast / face-validity / ablation / allocation reports → `outputs/` | **Agent 3** |
-| `app/dashboard.py`, `src/precompute.py`, `src/briefing.py` | pydeck UI + frames + NL briefing | Agent 4 |
-| `run_all.py` | one-command chain | orchestrator |
+| `backend/precompute.py`, `src/briefing.py` | replay frames + NL briefing (FastAPI-served; UI = Next.js) | Agent 4 |
+| `ml/run_all.py` | one-command chain | orchestrator |
 
 ---
 
@@ -200,17 +199,17 @@ Governance, intended use, out-of-scope, and the DPDP Act 2023 position are in
 
 ```
 Round_2/
-├── src/                # config, contracts, data_prep, features, models, forecast,
-│                       # metrics, experiment, splits, travel_time, optimize,
-│                       # simulate, diversion, evaluate, precompute, briefing
-├── app/dashboard.py    # Streamlit + pydeck operator screen
-├── artifacts/          # corridors.csv, forecast.parquet, allocation.parquet,
-│                       # diversions.json, metrics.json, model.pkl, …
-├── outputs/            # evaluation figures (.png) + tables (.csv)
-├── run_all.py          # one-command pipeline
-├── requirements.txt    # pinned key libraries (aisehack env)
-├── README.md · MODEL_CARD.md · DATASHEET.md
-└── IMPLEMENTATION_PLAN.md · AGENT_BUILD_PLAN.md · PS2_research.md
+├── docs/               # README · MODEL_CARD · DATASHEET · PRODUCTION_STACK · FEATURE_ROADMAP · PS2_research · ...
+├── ml/                 # model/OR core
+│   ├── src/            # config, contracts, data_prep, features, models, forecast, metrics,
+│   │                   # experiment, splits, travel_time, optimize, simulate, diversion, evaluate, briefing
+│   ├── artifacts/      # forecast.parquet, allocation.parquet, diversions.json, metrics.json, model.pkl, frames.pkl, …
+│   ├── outputs/        # evaluation figures (.png) + tables (.csv)
+│   ├── notebooks/      # eda.ipynb · lab.ipynb (kernel: aisehack)
+│   └── run_all.py      # one-command pipeline
+├── backend/            # precompute.py (frames + pure helpers) · [FastAPI service to build]
+├── frontend/           # Next.js 16 — the UI (to build)
+└── requirements.txt    # pinned key libraries (aisehack env)
 ```
 
 ---
