@@ -1,0 +1,90 @@
+# Praharī full stack (production) + optional infra for contest/offline mode.
+#
+# Contest / offline (flags default OFF in backend/.env):
+#   docker compose up -d postgres valkey
+#   scripts/dev-full.sh
+#
+# Full production stack:
+#   cp backend/.env.example backend/.env   # flip PRAHARI_ENABLE_* as needed
+#   docker compose up -d --build
+#
+# Entry: http://localhost  (nginx → frontend + /api/py + /api/stream → backend)
+
+services:
+  postgres:
+    image: timescale/timescaledb-ha:pg17
+    environment:
+      POSTGRES_USER: prahari
+      POSTGRES_PASSWORD: prahari
+      POSTGRES_DB: prahari
+    ports: ["5432:5432"]
+    volumes:
+      - prahari_pg:/home/postgres/pgdata/data
+      - ./backend/data/sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U prahari"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    ports: ["6379:6379"]
+    volumes:
+      - prahari_valkey:/data
+    command: ["valkey-server", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    ports: ["8000:8000"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    env_file:
+      - backend/.env
+    environment:
+      PRAHARI_DATABASE_URL: postgresql://prahari:prahari@postgres:5432/prahari
+      PRAHARI_VALKEY_URL: redis://valkey:6379
+    volumes:
+      - ./backend/runtime:/app/backend/runtime
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    ports: ["3000:3000"]
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      BACKEND_URL: http://backend:8000
+      NEXT_PUBLIC_API_BASE: /api/py
+      NEXT_PUBLIC_SSE_BASE: /api/stream/alerts
+
+  nginx:
+    image: nginx:1.27-alpine
+    ports: ["80:80"]
+    depends_on:
+      - frontend
+      - backend
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+
+volumes:
+  prahari_pg:
+  prahari_valkey:
