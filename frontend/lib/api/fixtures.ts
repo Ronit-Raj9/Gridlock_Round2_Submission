@@ -23,6 +23,14 @@ import type {
   OptimizeRes,
   StaffingRow,
   ValidationPack,
+  Severity,
+  SeverityEvent,
+  SeverityEventsRes,
+  ClearanceRow,
+  PostEventReport,
+  Calibration,
+  DiversionsRes,
+  AllocationRow,
 } from '@/types/api'
 import type { FrameValue, KpiSnapshot, ShiftId, SimRes } from '@/types/domain'
 
@@ -350,7 +358,7 @@ export function getValidation(): ValidationPack {
     ],
     allocation_pareto: [
       { method: 'optimized', coverage_pct: PRAHARI_BASELINE.coverage_pct, exp_resp_min: PRAHARI_BASELINE.exp_resp_min },
-      { method: 'mclp', coverage_pct: 92.4, exp_resp_min: 7.9 },
+      { method: 'mclp', coverage_pct: 92.09, exp_resp_min: 6.63 },
       { method: 'volume', coverage_pct: 74.2, exp_resp_min: 8.6 },
       { method: 'random', coverage_pct: 65.7, exp_resp_min: 10.0 },
       { method: 'no_action', coverage_pct: BAU_BASELINE.coverage_pct, exp_resp_min: BAU_BASELINE.exp_resp_min },
@@ -486,7 +494,7 @@ export function getSimulateRes(date: string, shift: ShiftId, placement: Record<s
 
 export function getChatReply(prompt: string) {
   return {
-    text: `Template response for: "${prompt.slice(0, 80)}". Deploy per MEXCLP optimizer; coverage target ~90%. (Proposal — requires human approval.)`,
+    text: `Template response for: "${prompt.slice(0, 80)}". Deploy per MCLP optimizer; coverage target ~92%. (Proposal — requires human approval.)`,
     tool_runs: ['forecast_tool', 'optimize_tool'],
     sources: [{ type: 'forecast', date: DEFAULT_DATE }],
     mode: 'template' as const,
@@ -602,11 +610,26 @@ export function getRagFixture(query: string) {
 
 export function getVoiceStatusFixture() {
   return {
-    enabled: false,
-    ready: false,
+    enabled: true,
+    ready: true,
     stt_model: 'saaras:v3',
     tts_model: 'bulbul:v3',
     languages: ['en-IN', 'kn-IN', 'hi-IN', 'ta-IN', 'te-IN'],
+  }
+}
+
+export function getVoiceConfirmFixture(decision: 'confirm' | 'cancel') {
+  if (decision === 'cancel') {
+    return {
+      commands: [],
+      speak_text: 'Cancelled.',
+      cleared: true,
+    }
+  }
+  return {
+    commands: [{ type: 'approve_action', action_id: 'action-4', confirmed: true }],
+    speak_text: 'Confirmed.',
+    cleared: true,
   }
 }
 
@@ -630,6 +653,157 @@ export function getVoiceTtsFixture() {
     mode: 'fixture',
     request_id: null,
   }
+}
+
+type VoiceTurnFixtureBody = {
+  session_id?: string
+  messages?: { role: string; content: string }[]
+  ui_snapshot?: { shift?: number }
+}
+
+/** Rule-based offline voice turn — maps common utterances to executable VoiceCommand[]. */
+export function getVoiceTurnFixture(body: VoiceTurnFixtureBody = {}) {
+  const sessionId =
+    typeof body.session_id === 'string' && body.session_id.length > 0
+      ? body.session_id
+      : `fixture-${Date.now()}`
+
+  const lastUser = [...(body.messages ?? [])].reverse().find((m) => m.role === 'user')?.content ?? ''
+  const text = lastUser.trim().toLowerCase()
+  const dataAsOf = new Date().toISOString()
+
+  type Rule = { match: (t: string) => boolean; intent: string; speak: string; commands: Record<string, unknown>[] }
+  const rules: Rule[] = [
+    {
+      match: (t) => /open incidents|go to incidents|show incidents/.test(t),
+      intent: 'navigate',
+      speak: 'Opening incidents.',
+      commands: [{ type: 'navigate', path: '/incidents' }],
+    },
+    {
+      match: (t) => /open forecast|go to forecast|show forecast/.test(t),
+      intent: 'navigate',
+      speak: 'Opening forecast.',
+      commands: [{ type: 'navigate', path: '/forecast' }],
+    },
+    {
+      match: (t) => /open diversions|go to diversions/.test(t),
+      intent: 'navigate',
+      speak: 'Opening diversions.',
+      commands: [{ type: 'navigate', path: '/diversions' }],
+    },
+    {
+      match: (t) => /show risk|toggle risk|turn on risk|risk layer/.test(t),
+      intent: 'ui_control',
+      speak: 'Risk layer toggled.',
+      commands: [{ type: 'set_layer', layer: 'risk', visible: true }],
+    },
+    {
+      match: (t) => /show units|toggle units|units layer/.test(t),
+      intent: 'ui_control',
+      speak: 'Units layer toggled.',
+      commands: [{ type: 'set_layer', layer: 'units', visible: true }],
+    },
+    {
+      match: (t) => /pause|stop replay|hold/.test(t),
+      intent: 'ui_control',
+      speak: 'Replay paused.',
+      commands: [{ type: 'set_playing', playing: false }],
+    },
+    {
+      match: (t) => /play|resume|start replay/.test(t),
+      intent: 'ui_control',
+      speak: 'Replay playing.',
+      commands: [{ type: 'set_playing', playing: true }],
+    },
+    {
+      match: (t) => /shift (?:two|2|s2|second)|evening shift/.test(t),
+      intent: 'ui_control',
+      speak: 'Shift set to S2.',
+      commands: [{ type: 'set_shift', shift: 2 }],
+    },
+    {
+      match: (t) => /shift (?:three|3|s3|night)|night shift/.test(t),
+      intent: 'ui_control',
+      speak: 'Shift set to S3.',
+      commands: [{ type: 'set_shift', shift: 3 }],
+    },
+    {
+      match: (t) => /shift (?:one|1|s1|morning)|morning shift/.test(t),
+      intent: 'ui_control',
+      speak: 'Shift set to S1.',
+      commands: [{ type: 'set_shift', shift: 1 }],
+    },
+    {
+      match: (t) =>
+        /what(?:'s| is) (?:the )?(?:situation|status|happening)|brief me|read me/.test(t),
+      intent: 'read',
+      speak: 'Top risk corridors are CBD 1, Mysore Road, and Hosur Road for this shift.',
+      commands: [],
+    },
+    {
+      match: (t) => /close corridor|close mysore|close cbd/.test(t),
+      intent: 'mutate',
+      speak: 'Close corridor Mysore Road — confirm?',
+      commands: [
+        {
+          type: 'confirm_required',
+          pending: { type: 'close_corridor', corridor_id: 10 },
+          prompt: 'Close Mysore Road corridor?',
+        },
+      ],
+    },
+  ]
+
+  const hit = rules.find((r) => r.match(text))
+  const transcript =
+    lastUser ||
+    (hit?.intent === 'read'
+      ? "What's the situation?"
+      : hit?.commands[0]?.type === 'navigate'
+        ? 'Open incidents'
+        : 'Show risk layer')
+
+  return {
+    transcript,
+    intent: hit?.intent ?? 'clarify',
+    speak_text:
+      hit?.speak ??
+      "I didn't catch that. Try 'what's the situation', 'open incidents', or 'show risk layer'.",
+    commands: hit?.commands ?? [],
+    sources: [],
+    session_id: sessionId,
+    mode: 'fixture',
+    grounded: true,
+    data_as_of: dataAsOf,
+  }
+}
+
+export function getBriefingApprove(body: { date?: string; shift?: number; id?: string }) {
+  const date = body.date ?? DEFAULT_DATE
+  const shift = body.shift ?? DEFAULT_SHIFT - 1
+  const id = body.id ?? `briefing-${date}-s${shift + 1}`
+  return {
+    ok: true,
+    id,
+    status: 'approved',
+    published_at: new Date().toISOString(),
+  }
+}
+
+export function getDeploymentPublish(body: {
+  date?: string
+  shift?: ShiftId
+  placement?: Record<string, number>
+  p?: number
+  note?: string
+}) {
+  const date = body.date ?? DEFAULT_DATE
+  const shift = (body.shift ?? DEFAULT_SHIFT) as ShiftId
+  if (!body.placement || Object.keys(body.placement).length === 0) {
+    getOptimize(date, shift, body.p ?? DEFAULT_P, DEFAULT_TAU, true)
+  }
+  return { id: `dep-${Date.now()}`, status: 'published' }
 }
 
 function attendancePct(corridorId: number, shiftInternal: number) {
@@ -1009,4 +1183,219 @@ export function putAlertSettings(body: typeof alertSettingsStore) {
     updated_at: new Date().toISOString(),
   }
   return getAlertSettings()
+}
+
+/* ─── Theme 2: incident severity / clearance / post-event / calibration ─── */
+
+const SEVERITY_SEED: { cid: number; idx: number; n: number; elev: number; crit: number }[] = [
+  { cid: 10, idx: 0.81, n: 142, elev: 0.39, crit: 0.18 },
+  { cid: 4, idx: 0.74, n: 121, elev: 0.34, crit: 0.14 },
+  { cid: 7, idx: 0.69, n: 98, elev: 0.31, crit: 0.11 },
+  { cid: 11, idx: 0.63, n: 87, elev: 0.28, crit: 0.09 },
+  { cid: 18, idx: 0.58, n: 76, elev: 0.25, crit: 0.07 },
+  { cid: 2, idx: 0.52, n: 64, elev: 0.22, crit: 0.06 },
+  { cid: 16, idx: 0.47, n: 55, elev: 0.19, crit: 0.05 },
+  { cid: 1, idx: 0.41, n: 48, elev: 0.16, crit: 0.04 },
+  { cid: 19, idx: 0.36, n: 39, elev: 0.13, crit: 0.03 },
+  { cid: 8, idx: 0.29, n: 31, elev: 0.10, crit: 0.02 },
+]
+
+export function getSeverity(): Severity[] {
+  return SEVERITY_SEED.map((s) => ({
+    corridor_id: s.cid,
+    severity_index: s.idx,
+    n_events: s.n,
+    share_elevated: s.elev,
+    share_critical: s.crit,
+  }))
+}
+
+const SEVERITY_DRIVERS = [
+  ['requires_road_closure', 'veh_type=truck', 'peak_hour'],
+  ['cause=accident', 'lane_blockage', 'rain'],
+  ['cause=breakdown', 'off_peak', 'single_vehicle'],
+  ['waterlogging', 'low_visibility', 'arterial'],
+  ['public_event', 'crowd_egress', 'evening_peak'],
+]
+
+export function getSeverityEvents(corridorId?: number, limit = 25): SeverityEventsRes {
+  const pool = corridorId != null ? [corridorId] : SEVERITY_SEED.map((s) => s.cid)
+  const events: SeverityEvent[] = []
+  for (let i = 0; i < limit; i++) {
+    const cid = pool[i % pool.length]
+    const r = (cid * 13 + i * 7) % 100
+    let pLow = 0.2,
+      pElev = 0.5,
+      pCrit = 0.3,
+      cls = 1,
+      label: SeverityEvent['pred_label'] = 'elevated'
+    if (r < 45) {
+      pLow = 0.7
+      pElev = 0.22
+      pCrit = 0.08
+      cls = 0
+      label = 'low'
+    } else if (r < 80) {
+      pLow = 0.18
+      pElev = 0.62
+      pCrit = 0.2
+      cls = 1
+      label = 'elevated'
+    } else {
+      pLow = 0.07
+      pElev = 0.28
+      pCrit = 0.65
+      cls = 2
+      label = 'critical'
+    }
+    events.push({
+      event_id: `ev-${cid}-${1000 + i}`,
+      corridor_id: cid,
+      pred_class: cls,
+      pred_label: label,
+      proba_low: pLow,
+      proba_elevated: pElev,
+      proba_critical: pCrit,
+      top_drivers: SEVERITY_DRIVERS[(cid + i) % SEVERITY_DRIVERS.length],
+    })
+  }
+  return { events }
+}
+
+export function getClearanceList(): ClearanceRow[] {
+  return SEVERITY_SEED.map((s) => ({
+    corridor_id: s.cid,
+    exp_clearance_min: Number((22 + s.idx * 95).toFixed(1)),
+    n_events: s.n,
+  }))
+}
+
+export function getPostEvent(): PostEventReport {
+  return {
+    forecast: {
+      overall: { mae: 1.42, bias: -0.18, picp_0_90: 0.92, n_corridors: 21 },
+      per_corridor: SEVERITY_SEED.slice(0, 6).map((s) => ({
+        corridor_id: s.cid,
+        corridor_name: CORRIDORS[s.cid]?.name ?? null,
+        bias: Number((s.idx - 0.55).toFixed(2)),
+        mae: Number((1.1 + s.idx).toFixed(2)),
+      })),
+      under_forecast_corridors: [
+        { corridor_id: 10, corridor_name: 'Mysore Road', bias: -0.62, mae: 1.91 },
+        { corridor_id: 4, corridor_name: 'CBD 1', bias: -0.41, mae: 1.74 },
+      ],
+      over_forecast_corridors: [
+        { corridor_id: 8, corridor_name: 'IRR (Thanisandra road)', bias: 0.33, mae: 1.21 },
+      ],
+    },
+    severity: {
+      overall: { accuracy: 0.79, macro_f1: 0.71, n_events: 958 },
+      by_event_type: [
+        { key: 'accident', n_events: 312, accuracy: 0.82, f1: 0.74 },
+        { key: 'breakdown', n_events: 401, accuracy: 0.8, f1: 0.72 },
+        { key: 'waterlogging', n_events: 144, accuracy: 0.74, f1: 0.66 },
+        { key: 'public_event', n_events: 101, accuracy: 0.69, f1: 0.61 },
+      ],
+      by_event_cause: [
+        { key: 'rain', n_events: 188, accuracy: 0.76, f1: 0.68 },
+        { key: 'peak_congestion', n_events: 264, accuracy: 0.81, f1: 0.73 },
+        { key: 'lane_blockage', n_events: 210, accuracy: 0.83, f1: 0.75 },
+      ],
+    },
+    clearance: {
+      overall: { mae_min: 8.6, bias_min: 2.1, n_events: 958 },
+      per_corridor: SEVERITY_SEED.slice(0, 5).map((s) => ({
+        corridor_id: s.cid,
+        corridor_name: CORRIDORS[s.cid]?.name ?? null,
+        mae_min: Number((6 + s.idx * 12).toFixed(1)),
+        pred_min: Number((22 + s.idx * 95).toFixed(1)),
+        obs_min: Number((24 + s.idx * 90).toFixed(1)),
+      })),
+      by_cause: [
+        { key: 'public_event', mae_min: 397.0, pred_min: 41.0, obs_min: 438.0 },
+        { key: 'accident', mae_min: 12.4, pred_min: 58.0, obs_min: 70.4 },
+        { key: 'breakdown', mae_min: 7.1, pred_min: 44.0, obs_min: 51.1 },
+      ],
+      worst_corridors: [
+        { corridor_id: 10, corridor_name: 'Mysore Road', mae_min: 18.2 },
+        { corridor_id: 4, corridor_name: 'CBD 1', mae_min: 15.7 },
+      ],
+    },
+    lessons: [
+      {
+        domain: 'clearance',
+        severity: 'high',
+        finding: 'Clearance for public_event off by ~397min — model under-predicts mega-event dispersal tails.',
+        action: 'Add event-calendar feature + long-tail quantile head before next derby weekend.',
+        rank: 1,
+      },
+      {
+        domain: 'forecast',
+        severity: 'medium',
+        finding: 'Mysore Road systematically under-forecast (bias -0.62) on rain days.',
+        action: 'Pre-position 2 extra PCR units on Mysore Road when rain probability > 60%.',
+        rank: 2,
+      },
+      {
+        domain: 'severity',
+        severity: 'medium',
+        finding: 'Waterlogging severity F1 lowest at 0.66 — confusion between elevated/critical.',
+        action: 'Enrich with drainage-blackspot map; retrain severity head.',
+        rank: 3,
+      },
+      {
+        domain: 'allocation',
+        severity: 'low',
+        finding: 'Coverage Gini 0.21 — equitable but ORR East slightly under-served at p=18.',
+        action: 'Nudge fairness weight; re-run MCLP for evening shift.',
+        rank: 4,
+      },
+    ],
+  }
+}
+
+export function getCalibration(): Calibration {
+  return {
+    bin_table: [
+      { mean_pred_recal: 0.18, mean_obs: 0.16 },
+      { mean_pred_recal: 0.39, mean_obs: 0.37 },
+      { mean_pred_recal: 0.61, mean_obs: 0.63 },
+      { mean_pred_recal: 0.82, mean_obs: 0.8 },
+      { mean_pred_recal: 0.95, mean_obs: 0.97 },
+    ],
+    bin_mae_before: 0.118,
+    bin_mae_after: 0.041,
+    slope_before: 0.74,
+    slope_after: 0.98,
+  }
+}
+
+export function getDiversionsList(): DiversionsRes {
+  const out: DiversionsRes = {}
+  for (const s of SEVERITY_SEED) {
+    const d = getDivert(s.cid)
+    out[String(s.cid)] = {
+      primary: d.primary,
+      alt: d.alt,
+      preempt: d.preempt,
+      barricade: d.barricade,
+      src: s.cid,
+      dst: d.primary[d.primary.length - 1],
+      stretch_min: Number((4 + (s.cid % 5) * 2.5).toFixed(1)),
+    }
+  }
+  return out
+}
+
+export function getAllocation(date: string, shift: ShiftId, p = DEFAULT_P): AllocationRow[] {
+  const opt = getOptimize(date, shift, p, DEFAULT_TAU, true)
+  return CORRIDORS.map((c) => {
+    const units = opt.placement[String(c.id)] ?? 0
+    return {
+      corridor_id: c.id,
+      units,
+      covered: units > 0,
+      exp_resp_min: Number((units > 0 ? Math.max(5.5, 12 - units * 0.6) : 16.5).toFixed(1)),
+    }
+  })
 }

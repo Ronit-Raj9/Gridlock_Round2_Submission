@@ -18,11 +18,15 @@ async def list_corridors(ctx: AppCtx = Depends(get_ctx)) -> list[Corridor]:
     if df is None:
         return out
     for r in df.itertuples():
+        btw = getattr(r, "betweenness", None)
+        dbk = getattr(r, "dist_bottleneck_km", None)
         out.append(Corridor(
             id=int(r.corridor_id),
             name=str(r.name),
             lat=float(r.lat),
             lon=float(r.lon),
             zone=(None if getattr(r, "zone", None) is None else str(r.zone)),
+            betweenness=(None if btw is None else float(btw)),
+            dist_bottleneck_km=(None if dbk is None else float(dbk)),
         ))
     return out

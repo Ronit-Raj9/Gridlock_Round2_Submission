@@ -1,7 +1,8 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Navigation, Mic, AlertTriangle, CheckCircle, Loader2, Volume2 } from 'lucide-react'
@@ -9,11 +10,16 @@ import { api } from '@/lib/api/client'
 import { SHIFTS } from '@/config/constants'
 import { useShiftContext } from '@/hooks/use-shift-context'
 import { useVoiceInput } from '@/hooks/use-voice-input'
-import { playVoiceB64 } from '@/lib/voice-playback'
+import { useHoldToTalk } from '@/hooks/use-hold-to-talk'
+import { useVoiceTurn } from '@/hooks/use-voice-turn'
+import { playVoiceB64, stopVoicePlayback } from '@/lib/voice-playback'
 import { useUiStore } from '@/stores/ui-store'
 import { PageScaffold, Panel } from '@/components/layout/page-scaffold'
 import { PillButton, SegmentedTabs } from '@/components/coinbase/primitives'
+import { VoiceConfirmBar } from '@/components/voice/voice-confirm-bar'
 import { cn } from '@/lib/utils'
+
+const SESSION_KEY = 'prahari-field-voice-session-id'
 
 const VOICE_LANGS = [
   { id: 'en-IN', label: 'English' },
@@ -34,12 +40,52 @@ function StatusPill({ live, label }: { live: boolean; label: string }) {
   )
 }
 
+/** F10 contract: speaking + stopSpeaking on useVoiceTurn (fallback until landed). */
+function voiceTurnPlayback(voiceTurn: ReturnType<typeof useVoiceTurn>) {
+  const ext = voiceTurn as ReturnType<typeof useVoiceTurn> & {
+    speaking?: boolean
+    stopSpeaking?: () => void
+  }
+  return {
+    speaking: ext.speaking ?? false,
+    stopSpeaking: ext.stopSpeaking ?? stopVoicePlayback,
+  }
+}
+
 export default function FieldPage() {
+  const router = useRouter()
   const { date, shift } = useShiftContext()
   const user = useUiStore((s) => s.user)
+  const setSelectedIncident = useUiStore((s) => s.setSelectedIncident)
   const [language, setLanguage] = useState<string>('kn-IN')
-  const [transcript, setTranscript] = useState('')
-  const [playing, setPlaying] = useState(false)
+  const [editedTranscript, setEditedTranscript] = useState('')
+  const [assignmentPlaying, setAssignmentPlaying] = useState(false)
+
+  const voiceTurn = useVoiceTurn({
+    sessionKey: SESSION_KEY,
+    confirmMode: 'full',
+    router,
+    language,
+  })
+
+  const {
+    processTurn,
+    busy,
+    transcript,
+    speakText,
+    confirmPrompt,
+    pendingCmd,
+    applyConfirm,
+    cancelConfirm,
+    dataAsOf,
+  } = voiceTurn
+
+  const { speaking, stopSpeaking } = voiceTurnPlayback(voiceTurn)
+  const isSpeaking = speaking || assignmentPlaying
+
+  useEffect(() => {
+    setEditedTranscript(transcript)
+  }, [transcript])
 
   const { data: voiceStatus } = useQuery({
     queryKey: ['voice-status'],
@@ -61,23 +107,6 @@ export default function FieldPage() {
 
   const unacked = incidents?.incidents?.find((i) => !i.acked)
 
-  const voiceMut = useMutation({
-    mutationFn: (capture: { audioB64: string; mimeType: string }) =>
-      api.voiceStt({
-        audio_b64: capture.audioB64,
-        language,
-        mode: language === 'en-IN' ? 'transcribe' : 'codemix',
-        mime_type: capture.mimeType,
-      }),
-    onSuccess: (res) => {
-      setTranscript(res.transcript)
-      toast.success(`Transcribed (${res.mode}) — review before send`)
-    },
-    onError: (err: Error) => {
-      toast.error(err.message || 'Voice STT failed')
-    },
-  })
-
   const ttsMut = useMutation({
     mutationFn: () =>
       api.voiceTts({
@@ -87,14 +116,15 @@ export default function FieldPage() {
         units: topAction?.units ?? 2,
       }),
     onSuccess: async (res) => {
+      stopVoicePlayback()
+      setAssignmentPlaying(true)
       try {
-        setPlaying(true)
         await playVoiceB64(res.audio_b64, res.audio_mime)
         toast.success('Assignment read aloud')
       } catch {
         toast.error('Playback failed')
       } finally {
-        setPlaying(false)
+        setAssignmentPlaying(false)
       }
     },
     onError: () => toast.error('TTS failed — is Sarvam configured?'),
@@ -106,21 +136,53 @@ export default function FieldPage() {
     onError: () => toast.success('Incident acknowledged (offline)'),
   })
 
+  const voiceReady = voiceStatus?.ready ?? false
+  const voiceEnabled = voiceStatus?.enabled ?? false
+
   const { recording, supported, startRecording, stopRecording } = useVoiceInput({
     onError: (msg) => toast.error(msg),
   })
 
-  const handleVoiceDown = useCallback(async () => {
-    setTranscript('')
-    await startRecording()
-  }, [startRecording])
+  const { onPointerDown, onPointerUp, onPointerLeave, onPointerCancel } = useHoldToTalk({
+    voiceReady,
+    supported,
+    busy,
+    recording,
+    stopSpeaking,
+    startRecording,
+    stopRecording,
+    processTurn,
+    enabled: voiceEnabled,
+    onInterrupt: () => setAssignmentPlaying(false),
+    onTurnError: (msg) => toast.error(msg),
+  })
 
-  const handleVoiceUp = useCallback(async () => {
-    const capture = await stopRecording()
-    if (capture) voiceMut.mutate(capture)
-  }, [stopRecording, voiceMut])
+  const handleNavigate = useCallback(() => {
+    const corridorId = topAction?.corridor_id
+    if (corridorId) {
+      router.push(`/corridors/${corridorId}`)
+      return
+    }
+    toast.error('No corridor assigned')
+  }, [router, topAction?.corridor_id])
 
-  const voiceReady = voiceStatus?.ready ?? false
+  const handleReportIncident = useCallback(() => {
+    if (unacked) {
+      setSelectedIncident(unacked.id)
+      router.push('/incidents')
+      toast.info('Incident selected — run triage or use voice on the incidents page')
+      return
+    }
+    router.push('/incidents')
+  }, [router, setSelectedIncident, unacked])
+
+  const voiceLabel = recording
+    ? 'Recording…'
+    : busy
+      ? 'Thinking…'
+      : isSpeaking
+        ? 'Speaking…'
+        : 'Hold to speak'
 
   return (
     <PageScaffold
@@ -148,19 +210,36 @@ export default function FieldPage() {
           <p className="text-sm text-[#5B616E]">
             {voiceReady
               ? `Sarvam ${voiceStatus?.stt_model} · ${voiceStatus?.tts_model}`
-              : voiceStatus?.enabled
+              : voiceEnabled
                 ? 'Key missing'
                 : 'Set PRAHARI_ENABLE_VOICE=true'}
           </p>
+          {dataAsOf && (
+            <p className="mt-1.5 text-[10px] text-[#9397A0]">
+              Data as of {new Date(dataAsOf).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+            </p>
+          )}
         </Panel>
 
-        <div className="shrink-0">
-          <SegmentedTabs
-            options={VOICE_LANGS.map((l) => ({ id: l.id, label: l.label }))}
-            value={language}
-            onChange={setLanguage}
-          />
-        </div>
+        {voiceEnabled && (
+          <>
+            <div className="shrink-0">
+              <SegmentedTabs
+                options={VOICE_LANGS.map((l) => ({ id: l.id, label: l.label }))}
+                value={language}
+                onChange={setLanguage}
+              />
+            </div>
+
+            <VoiceConfirmBar
+              pending={!!pendingCmd}
+              prompt={confirmPrompt}
+              onConfirm={applyConfirm}
+              onCancel={cancelConfirm}
+              busy={busy}
+            />
+          </>
+        )}
 
         {topAction && (
           <Panel
@@ -182,11 +261,13 @@ export default function FieldPage() {
                   size="sm"
                   variant="secondary"
                   className="mt-3 w-full"
-                  disabled={!voiceReady || ttsMut.isPending || playing}
+                  disabled={!voiceReady || !voiceEnabled || ttsMut.isPending || busy}
                   onClick={() => ttsMut.mutate()}
                 >
-                  {playing || ttsMut.isPending ? (
+                  {ttsMut.isPending ? (
                     <Loader2 className="mr-2 inline h-4 w-4 animate-spin" />
+                  ) : isSpeaking ? (
+                    <Volume2 className="mr-2 inline h-4 w-4 animate-pulse" />
                   ) : (
                     <Volume2 className="mr-2 inline h-4 w-4" />
                   )}
@@ -207,18 +288,27 @@ export default function FieldPage() {
           bodyClassName="px-3 py-3"
         >
           <p className="text-xl font-bold text-[#0A0B0D]">{topAction?.corridor_name ?? 'Mysore Road'}</p>
-          <p className="mt-2 text-sm text-[#5B616E]">Hold mic → Sarvam Saaras transcribes → edit → send (HITL)</p>
+          <p className="mt-2 text-sm text-[#5B616E]">
+            {voiceEnabled
+              ? 'Hold mic → Praharī voice turn → edit transcript → commands run automatically'
+              : 'Voice disabled — enable PRAHARI_ENABLE_VOICE on the server'}
+          </p>
         </Panel>
 
         <div className="grid grid-cols-2 gap-2">
-          <PillButton className="h-14 flex-col gap-1" variant="primary">
+          <PillButton
+            className="h-14 flex-col gap-1"
+            variant="primary"
+            disabled={!topAction?.corridor_id || confirmPrompt !== null}
+            onClick={handleNavigate}
+          >
             <Navigation className="h-5 w-5" />
             Navigate
           </PillButton>
           <PillButton
             className="h-14 flex-col gap-1"
             variant="secondary"
-            disabled={!unacked || ackMut.isPending}
+            disabled={!unacked || ackMut.isPending || confirmPrompt !== null}
             onClick={() => unacked && ackMut.mutate(unacked.id)}
           >
             {ackMut.isPending ? (
@@ -228,40 +318,67 @@ export default function FieldPage() {
             )}
             Ack incident
           </PillButton>
-          <PillButton className="h-14 flex-col gap-1" variant="outline">
+          <PillButton
+            className="h-14 flex-col gap-1"
+            variant="outline"
+            disabled={confirmPrompt !== null}
+            onClick={handleReportIncident}
+          >
             <AlertTriangle className="h-5 w-5" />
             Report incident
           </PillButton>
-          <PillButton
-            className="h-14 flex-col gap-1"
-            variant="dark"
-            disabled={!supported || voiceMut.isPending}
-            onPointerDown={handleVoiceDown}
-            onPointerUp={handleVoiceUp}
-            onPointerLeave={handleVoiceUp}
-          >
-            {recording || voiceMut.isPending ? (
-              <Loader2 className="h-5 w-5 animate-spin" />
-            ) : (
-              <Mic className="h-5 w-5" />
-            )}
-            {recording ? 'Recording…' : 'Hold to speak'}
-          </PillButton>
+          {voiceEnabled ? (
+            <PillButton
+              className="h-14 flex-col gap-1"
+              variant="dark"
+              disabled={!voiceReady || !supported || busy}
+              onPointerDown={onPointerDown}
+              onPointerUp={onPointerUp}
+              onPointerLeave={onPointerLeave}
+              onPointerCancel={onPointerCancel}
+            >
+              {recording ? (
+                <Mic className="h-5 w-5 scale-110" />
+              ) : busy ? (
+                <Loader2 className="h-5 w-5 animate-spin" />
+              ) : isSpeaking ? (
+                <Volume2 className="h-5 w-5 animate-pulse" />
+              ) : (
+                <Mic className="h-5 w-5" />
+              )}
+              {voiceLabel}
+            </PillButton>
+          ) : (
+            <PillButton className="h-14 flex-col gap-1" variant="dark" disabled>
+              <Mic className="h-5 w-5 opacity-50" />
+              Voice off
+            </PillButton>
+          )}
         </div>
 
         <Panel title="Voice transcript" meta={<span className="text-[10px] text-[#9397A0]">editable</span>} bodyClassName="space-y-2 px-3 py-3">
           <textarea
-            value={transcript}
-            onChange={(e) => setTranscript(e.target.value)}
+            value={editedTranscript}
+            onChange={(e) => setEditedTranscript(e.target.value)}
             rows={4}
             placeholder={
-              voiceReady
+              voiceReady && voiceEnabled
                 ? 'Hold the mic and speak in Kannada, Hindi, or English…'
                 : 'Voice offline — type your report here'
             }
             className="w-full resize-y rounded-xl border border-[#EEF0F3] bg-[#F9FAFB] p-3 text-sm text-[#0A0B0D] focus:border-[#0052FF] focus:outline-none focus:ring-2 focus:ring-[rgba(0,82,255,0.15)]"
           />
-          <p className="text-[11px] text-[#9397A0]">Edit before send — dispatch is never automatic</p>
+          {speakText && (
+            <div className="rounded-xl border border-[#EBF1FF] bg-[#EBF1FF]/40 px-3 py-2">
+              <p className="text-[10px] font-medium uppercase tracking-wide text-[#0052FF]">Praharī</p>
+              <p className="text-sm text-[#5B616E]">{speakText}</p>
+            </div>
+          )}
+          <p className="text-[11px] text-[#9397A0]">
+            {confirmPrompt
+              ? 'Confirm pending — tap Confirm or say “confirm” before other actions'
+              : 'Edit for your records — commands already ran on voice turn'}
+          </p>
         </Panel>
 
         {unacked && (

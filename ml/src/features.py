@@ -254,6 +254,53 @@ def f_severity(panel: pd.DataFrame, cfg) -> pd.DataFrame:
 
 
 # --------------------------------------------------------------------------- #
+# GROUP: text (BILINGUAL free-text concept signal -> forecast model)
+# --------------------------------------------------------------------------- #
+def f_text(panel: pd.DataFrame, cfg) -> pd.DataFrame:
+    """Lagged, leakage-safe rolling means of the per-cell bilingual text-concept
+    counts (closure/accident/breakdown/slow/water/work/vip/tree/event + the
+    kannada-reported share). This is HOW the forecast model ingests the multilingual
+    description signal: a corridor that has lately logged closures/accidents/
+    breakdowns (in English OR Kannada) carries that recent-disruption context
+    forward. Strictly past (shift(1) before rolling), so no leakage.
+    """
+    p = panel.copy()
+    out = pd.DataFrame(index=panel.index)
+    for col in C.TEXT_PANEL_COLS:
+        if col not in p.columns:           # tolerate an old panel without text cols
+            continue
+        s = p.groupby("corridor_id", observed=True)[col].shift(1)
+        out[f"{col}_roll9"] = (
+            s.groupby(p["corridor_id"], observed=True)
+            .transform(lambda x: x.rolling(9, min_periods=1).mean())
+            .fillna(0.0)
+        )
+    return out
+
+
+# --------------------------------------------------------------------------- #
+# GROUP: static (per-corridor topology/geography — NUMERIC, leakage-safe)
+# --------------------------------------------------------------------------- #
+def f_static(panel: pd.DataFrame, cfg) -> pd.DataFrame:
+    """Static per-corridor NUMERIC features merged from corridors.csv:
+      betweenness        : corridor's network betweenness centrality (criticality
+                           as a hub in the k-NN corridor graph).
+      dist_bottleneck_km : haversine km to the nearest known Bengaluru bottleneck.
+    Both are constant per corridor (no temporal/target info) => leakage-safe.
+    Tolerates an older corridors.csv lacking the columns (fills 0.0).
+    """
+    corr = pd.read_csv(PATHS["corridors"])
+    cols = [c for c in ("betweenness", "dist_bottleneck_km") if c in corr.columns]
+    keep = ["corridor_id"] + cols
+    p = panel[["corridor_id"]].merge(corr[keep], on="corridor_id", how="left")
+    out = pd.DataFrame(index=panel.index)
+    for c in ("betweenness", "dist_bottleneck_km"):
+        out[c] = (pd.to_numeric(p[c], errors="coerce").fillna(0.0).to_numpy()
+                  if c in p.columns else 0.0)
+    return out
+
+
+# --------------------------------------------------------------------------- #
 # GROUP: categorical (native LightGBM) — always appended
 # --------------------------------------------------------------------------- #
 def f_categorical(panel: pd.DataFrame, cfg) -> pd.DataFrame:
@@ -273,6 +320,8 @@ FEATURE_GROUPS: dict[str, Callable] = {
     "rolling": f_rolling,
     "spatial": f_spatial,
     "severity": f_severity,
+    "text": f_text,
+    "static": f_static,
 }
 
 CATEGORICAL_COLS = ["corridor", "zone", "police_station"]
@@ -304,18 +353,23 @@ def _build_features_cached(panel: pd.DataFrame, groups: tuple, anomaly_k: float)
     return X, y, exposure, meta
 
 
-def build_features(panel: pd.DataFrame, cfg):
+def build_features(panel: pd.DataFrame, cfg, persist: bool = True):
     """Public entry. Composes cfg.groups (+ native categoricals), cached by the
-    group-list. Returns (X, y, exposure, meta). Persists features.parquet.
+    group-list. Returns (X, y, exposure, meta).
+
+    persist=True writes the CANONICAL features.parquet (full deployed feature set).
+    Ablation / walk-forward callers (experiment.py, retrain.py) MUST pass
+    persist=False so a reduced group-set never clobbers the canonical artifact that
+    must stay consistent with the shipped model.pkl.
     """
     X, y, exposure, meta = _build_features_cached(panel, tuple(cfg.groups), cfg.anomaly_k)
-    # persist (features + target + meta) for downstream / inspection
     out = pd.concat([X.reset_index(drop=True),
                      y.rename("y").reset_index(drop=True),
                      exposure.rename("exposure").reset_index(drop=True),
                      meta.reset_index(drop=True)], axis=1)
     C.check_cols(out, C.FEATURES_META_COLS + C.FEATURES_TARGET_COLS, "features.parquet")
-    out.to_parquet(PATHS["features"], index=False)
+    if persist:
+        out.to_parquet(PATHS["features"], index=False)
     return X, y, exposure, meta
 
 

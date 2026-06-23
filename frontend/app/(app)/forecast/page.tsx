@@ -142,7 +142,7 @@ export default function ForecastPage() {
           >
             <div className="h-40 lg:h-44">
               {bandData.length > 0 ? (
-                <ResponsiveContainer width="100%" height="100%">
+                <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
                   <AreaChart data={bandData}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#EEF0F3" />
                     <XAxis dataKey="hour" tick={{ fontSize: 10 }} />

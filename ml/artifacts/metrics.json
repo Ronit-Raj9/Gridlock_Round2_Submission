@@ -1,12 +1,12 @@
 {
   "best_objective": "poisson",
   "walk_forward": {
-    "poisson_dev": 1.0874389656856076,
-    "mae": 0.6628637420251221,
-    "rmse": 1.0227183515485663,
-    "precision_at_k": 0.6236220472440945,
-    "pai": 1.9725330880943623,
-    "pei": 0.6186253795610247,
+    "poisson_dev": 1.0907390434595172,
+    "mae": 0.662881042602478,
+    "rmse": 1.0247644507035727,
+    "precision_at_k": 0.6236220472440944,
+    "pai": 1.9735133779049365,
+    "pei": 0.6189328178290094,
     "n_folds": 5,
     "n_test_rows": 8001
   },
@@ -26,18 +26,341 @@
   },
   "beats_all_baselines_poisson_dev": true,
   "beats_all_baselines_precision_at_k": true,
-  "picp_0.90": 0.9172568172568173,
+  "picp_0.90": 0.9184778184778185,
   "all_objectives": {
     "poisson": {
-      "poisson_dev": 1.0874389656856076,
-      "precision_at_k": 0.6236220472440945
+      "poisson_dev": 1.0907390434595172,
+      "precision_at_k": 0.6236220472440944
     },
     "tweedie": {
-      "poisson_dev": 1.0930208346767263,
-      "precision_at_k": 0.6230971128608924
+      "poisson_dev": 1.0940083013499484,
+      "precision_at_k": 0.6215223097112861
     }
   },
   "n_corridors": 21,
   "n_dates": 152,
-  "n_rows": 9576
+  "n_rows": 9576,
+  "or_robustness": {
+    "headline_method": "mclp",
+    "headline_switched": true,
+    "mexclp_dominated_by": [
+      "mclp"
+    ],
+    "before": {
+      "method": "mexclp",
+      "coverage_pct": 90.25056736603214,
+      "exp_resp_min": 7.028015867245475
+    },
+    "after": {
+      "method": "mclp",
+      "coverage_pct": 92.08929646612015,
+      "exp_resp_min": 6.627501336935583
+    },
+    "candidate_scores": {
+      "mexclp": {
+        "coverage_pct": 90.25056736603214,
+        "exp_resp_min": 7.028015867245475
+      },
+      "random": {
+        "coverage_pct": 65.71256542077718,
+        "exp_resp_min": 8.920601493341241
+      },
+      "volume": {
+        "coverage_pct": 80.38071418646659,
+        "exp_resp_min": 6.563081709012635
+      },
+      "mclp": {
+        "coverage_pct": 92.08929646612015,
+        "exp_resp_min": 6.627501336935583
+      },
+      "no_action": {
+        "coverage_pct": 48.070955490713736,
+        "exp_resp_min": 10.812130814624727
+      }
+    },
+    "severity_fusion": {
+      "applied": true,
+      "severity_weight": 0.5,
+      "sev_index_min": 0.218,
+      "sev_index_max": 0.6081,
+      "mult_min": 1.0,
+      "mult_max": 1.5
+    },
+    "severity_shift": {
+      "applied": true,
+      "top_p_by_count": [
+        2,
+        3,
+        5,
+        9,
+        10,
+        12,
+        15,
+        18
+      ],
+      "top_p_by_severity": [
+        2,
+        3,
+        7,
+        9,
+        10,
+        12,
+        13,
+        18
+      ],
+      "promoted_by_severity": [
+        7,
+        13
+      ],
+      "demoted_by_severity": [
+        5,
+        15
+      ]
+    },
+    "service_time": {
+      "source": "clearance_corridor.exp_clearance_min",
+      "note": "per-corridor data-driven service time (learned clearance regression); replaces single AFT RMST for the offered load.",
+      "mean_service_hr": 2.4195745190737403,
+      "mean_service_hr_clearance": 1.1076190476190475
+    },
+    "coverage_pct": 92.08929646612015,
+    "exp_resp_min": 6.627501336935583,
+    "gini": 0.23923763540521548
+  },
+  "severity": {
+    "target": {
+      "definition": "class2(critical)=closure|dur>=P90 ; class1(elevated)=High ; class0(low)=else",
+      "duration_p90_min": 300.6,
+      "target_defining_cols_excluded": [
+        "priority",
+        "requires_road_closure",
+        "closed_datetime",
+        "resolved_datetime",
+        "end_datetime"
+      ],
+      "class_counts": {
+        "low": 2703,
+        "elevated": 4566,
+        "critical": 904
+      }
+    },
+    "split": "chronological 80/20 (time-ordered, no shuffle)",
+    "n_train": 6538,
+    "n_test": 1635,
+    "f1_macro": 0.7174,
+    "f1_weighted": 0.8321,
+    "per_class": {
+      "low": {
+        "precision": 0.8083,
+        "recall": 0.8514,
+        "f1": 0.8293,
+        "support": 525
+      },
+      "elevated": {
+        "precision": 0.9171,
+        "recall": 0.9191,
+        "f1": 0.9181,
+        "support": 927
+      },
+      "critical": {
+        "precision": 0.4444,
+        "recall": 0.3716,
+        "f1": 0.4048,
+        "support": 183
+      }
+    },
+    "confusion": [
+      [
+        447,
+        31,
+        47
+      ],
+      [
+        37,
+        852,
+        38
+      ],
+      [
+        69,
+        46,
+        68
+      ]
+    ],
+    "global_importance_top": {
+      "longitude": 33831.87,
+      "latitude": 28088.4,
+      "event_cause": 27078.58,
+      "dist_nearest_bottleneck_km": 19415.76,
+      "lsa_1": 12879.94,
+      "lsa_5": 11896.55,
+      "lsa_2": 11011.21,
+      "lsa_3": 10800.61,
+      "lsa_4": 10494.35,
+      "lsa_0": 10214.76
+    },
+    "leakage_self_check": {
+      "passed": true,
+      "perfect_recall_classes": [],
+      "note": "any held-out class with recall>=0.995 => suspected leakage"
+    },
+    "n_features": 42
+  },
+  "clearance": {
+    "target": "log1p(clearance_minutes); clamped to [2, 720] min (stale records excluded)",
+    "n_labelled": 2590,
+    "n_total": 8173,
+    "cv": {
+      "mae_min": 52.3,
+      "rmse_min": 100.7,
+      "mae_log1p": 0.7684,
+      "n_folds": 5,
+      "median_min": 47.3,
+      "mean_min": 79.6,
+      "baseline_median_mae_min": 56.0
+    },
+    "honesty_note": "durations are heavy-tailed; reported MAE/RMSE are real chronological-CV errors, not in-sample. Beats median baseline only modestly \u2014 we do not overclaim.",
+    "beats_median_baseline": true
+  },
+  "post_event": {
+    "forecast": {
+      "mae": 0.3911,
+      "bias": 0.0011,
+      "rank_calibration_spearman": 0.9974,
+      "n_under_forecast_corridors": 1,
+      "n_over_forecast_corridors": 4
+    },
+    "severity": {
+      "accuracy": 0.9825,
+      "f1_macro": 0.9729,
+      "under_rate": 0.0034,
+      "over_rate": 0.0141
+    },
+    "clearance": {
+      "n_labelled": 2822,
+      "mae_min": 105.65,
+      "bias_min": -64.59
+    },
+    "n_lessons": 9,
+    "top_lessons": [
+      "clearance time globally under-estimated by 65 min (MAE 106)",
+      "clearance for cause 'public_event' off by MAE 397 min (bias -383)",
+      "clearance for cause 'road_conditions' off by MAE 387 min (bias -351)",
+      "corridor 12 clearance MAE 292 min (pred 145 vs actual~108)",
+      "corridor 0 clearance MAE 178 min (pred 75 vs actual~52)"
+    ],
+    "report_path": "artifacts/post_event_report.json"
+  },
+  "blend_w": {
+    "selected": 0.6,
+    "candidates_poisson_dev": {
+      "0.0": 1.120489249221981,
+      "0.3": 1.0921316775863652,
+      "0.6": 1.0907390434595172,
+      "1.0": 1.1082576833178346
+    },
+    "note": "swept on existing walk-forward splits; min poisson_dev wins"
+  },
+  "calibration": {
+    "method": "isotonic (increasing, out_of_bounds=clip)",
+    "fit_fold": "past time fold only (first 80% of dates; conformal fit-fold)",
+    "calibrator_fitted": true,
+    "bin_table": [
+      {
+        "bin": 0,
+        "n": 958,
+        "mean_pred_raw": 0.0314,
+        "mean_pred_recal": 0.0,
+        "mean_obs": 0.001,
+        "abs_err_before": 0.0304,
+        "abs_err_after": 0.001
+      },
+      {
+        "bin": 1,
+        "n": 957,
+        "mean_pred_raw": 0.093,
+        "mean_pred_recal": 0.0068,
+        "mean_obs": 0.0136,
+        "abs_err_before": 0.0794,
+        "abs_err_after": 0.0068
+      },
+      {
+        "bin": 2,
+        "n": 958,
+        "mean_pred_raw": 0.1649,
+        "mean_pred_recal": 0.0452,
+        "mean_obs": 0.0595,
+        "abs_err_before": 0.1054,
+        "abs_err_after": 0.0143
+      },
+      {
+        "bin": 3,
+        "n": 957,
+        "mean_pred_raw": 0.2787,
+        "mean_pred_recal": 0.1744,
+        "mean_obs": 0.1902,
+        "abs_err_before": 0.0886,
+        "abs_err_after": 0.0158
+      },
+      {
+        "bin": 4,
+        "n": 958,
+        "mean_pred_raw": 0.4351,
+        "mean_pred_recal": 0.2526,
+        "mean_obs": 0.2902,
+        "abs_err_before": 0.1449,
+        "abs_err_after": 0.0376
+      },
+      {
+        "bin": 5,
+        "n": 958,
+        "mean_pred_raw": 0.5834,
+        "mean_pred_recal": 0.3613,
+        "mean_obs": 0.3486,
+        "abs_err_before": 0.2348,
+        "abs_err_after": 0.0126
+      },
+      {
+        "bin": 6,
+        "n": 957,
+        "mean_pred_raw": 0.7299,
+        "mean_pred_recal": 0.7165,
+        "mean_obs": 0.6416,
+        "abs_err_before": 0.0883,
+        "abs_err_after": 0.0749
+      },
+      {
+        "bin": 7,
+        "n": 957,
+        "mean_pred_raw": 0.9627,
+        "mean_pred_recal": 1.0933,
+        "mean_obs": 1.094,
+        "abs_err_before": 0.1314,
+        "abs_err_after": 0.0007
+      },
+      {
+        "bin": 8,
+        "n": 958,
+        "mean_pred_raw": 1.3896,
+        "mean_pred_recal": 1.5711,
+        "mean_obs": 1.5898,
+        "abs_err_before": 0.2002,
+        "abs_err_after": 0.0186
+      },
+      {
+        "bin": 9,
+        "n": 958,
+        "mean_pred_raw": 2.4347,
+        "mean_pred_recal": 3.1637,
+        "mean_obs": 3.1451,
+        "abs_err_before": 0.7104,
+        "abs_err_after": 0.0186
+      }
+    ],
+    "bin_mae_before": 0.1814,
+    "bin_mae_after": 0.0201,
+    "calibration_slope_before": 1.3766,
+    "calibration_slope_after": 0.994,
+    "n_bins": 10,
+    "note": "bins by raw predicted lambda (quantile); slope=OLS obs~pred (1.0=ideal)"
+  }
 }

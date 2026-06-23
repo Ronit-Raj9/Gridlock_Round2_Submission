@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Praharī - AI Deployment Brain for India's Streets</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reveal.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/theme/white.css" id="theme">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root{--blue:#0052FF;--ink:#0A0B0D;--muted:#6B7280;--line:#E6E8EC;--bg:#FFFFFF;--soft:#F6F8FB;--green:#0A8A54;--red:#CF202F;--amber:#ED702F;}
+  .reveal{font-family:'Inter',sans-serif;color:var(--ink);font-size:30px;}
+  .reveal .slides{text-align:left;}
+  .reveal section{padding:0 6px;}
+  .reveal h1,.reveal h2,.reveal h3{font-family:'Inter',sans-serif;color:var(--ink);font-weight:800;letter-spacing:-.02em;text-transform:none;margin:0 0 .35em;line-height:1.05;}
+  .reveal h1{font-size:2.0em;font-weight:900;}
+  .reveal h2{font-size:1.32em;}
+  .reveal h3{font-size:1.0em;font-weight:700;}
+  .reveal p{line-height:1.4;margin:.3em 0;}
+  .reveal strong{color:var(--blue);font-weight:700;}
+  .reveal em{color:var(--muted);font-style:normal;}
+  .kicker{font-family:'IBM Plex Mono',monospace;font-size:.5em;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:var(--blue);margin-bottom:.5em;}
+  .mono{font-family:'IBM Plex Mono',monospace;} .muted{color:var(--muted);}
+  .lead{font-size:1.12em;color:#374151;line-height:1.45;}
+  ul{margin:.2em 0 .2em 1em;} li{margin:.26em 0;line-height:1.32;font-size:.9em;}
+  .grid{display:grid;gap:16px;} .g2{grid-template-columns:1fr 1fr;} .g3{grid-template-columns:repeat(3,1fr);} .g4{grid-template-columns:repeat(4,1fr);}
+  .card{background:var(--soft);border:1px solid var(--line);border-radius:16px;padding:18px 20px;}
+  .card.b{background:var(--blue);color:#fff;border-color:var(--blue);} .card.b *{color:#fff;}
+  .stat{font-size:2.0em;font-weight:900;letter-spacing:-.03em;line-height:1;color:var(--blue);}
+  .stat.ink{color:var(--ink);} .stat.green{color:var(--green);} .stat.red{color:var(--red);}
+  .statlbl{font-size:.5em;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.08em;margin-top:.5em;line-height:1.3;}
+  .card.b .statlbl{color:rgba(255,255,255,.82);}
+  .pill{display:inline-block;background:#EAF0FF;color:var(--blue);border-radius:999px;padding:5px 14px;font-size:.6em;font-weight:600;margin:3px 4px 3px 0;font-family:'IBM Plex Mono',monospace;}
+  .src{position:absolute;bottom:12px;left:16px;font-size:.4em;color:#9CA3AF;font-family:'IBM Plex Mono',monospace;}
+  .flow{display:flex;align-items:center;gap:9px;flex-wrap:wrap;}
+  .node{background:#fff;border:2px solid var(--line);border-radius:12px;padding:11px 15px;font-size:.6em;font-weight:600;text-align:center;}
+  .node.blue{border-color:var(--blue);background:#EAF0FF;color:var(--blue);}
+  .node.ink{border-color:var(--ink);background:var(--ink);color:#fff;}
+  .arrow{color:var(--blue);font-weight:900;font-size:.8em;}
+  table.cmp{width:100%;border-collapse:collapse;font-size:.6em;}
+  table.cmp th,table.cmp td{border-bottom:1px solid var(--line);padding:8px 9px;text-align:left;}
+  table.cmp th{color:var(--muted);font-weight:600;text-transform:uppercase;font-size:.85em;letter-spacing:.05em;}
+  table.cmp td.win{color:var(--green);font-weight:700;}
+  .shot{width:100%;border-radius:12px;border:1px solid var(--line);box-shadow:0 10px 34px rgba(0,0,0,.14);display:block;}
+  .cap{position:absolute;top:20px;left:22px;background:rgba(10,11,13,.78);color:#fff;border-radius:10px;padding:8px 16px;font-size:.5em;font-weight:600;font-family:'IBM Plex Mono',monospace;letter-spacing:.04em;backdrop-filter:blur(4px);z-index:5;}
+  .cap .b{color:#7FA0FF;}
+  .botbar{position:absolute;bottom:18px;left:0;right:0;display:flex;gap:14px;justify-content:center;}
+  .chip{background:rgba(10,11,13,.78);color:#fff;border-radius:10px;padding:7px 16px;font-size:.45em;font-weight:600;font-family:'IBM Plex Mono',monospace;backdrop-filter:blur(4px);}
+  .chip b{color:#7FA0FF;}
+  .tag{font-size:.5em;color:var(--muted);} .big{font-size:1.5em;font-weight:800;line-height:1.12;letter-spacing:-.02em;} .center{text-align:center;}
+  .reveal .slide-number{font-family:'IBM Plex Mono',monospace;color:#C7CCD4;background:none;}
+</style>
+</head>
+<body>
+<div class="reveal"><div class="slides">
+
+<!-- 1 COVER -->
+<section data-background-color="#0A0B0D">
+  <div class="kicker" style="color:#7FA0FF">Praharī · प्रहरी · the sentinel</div>
+  <h1 style="color:#fff;font-size:2.3em">The AI deployment brain<br>for India's streets.</h1>
+  <p class="lead" style="color:#C7CCD4;max-width:18em">Predict where incidents cluster → pre-position units, staff, barricades, diversions - <strong style="color:#7FA0FF">3 hours before the jam</strong>. Voice-first. Vernacular. Human-in-command.</p>
+  <p style="margin-top:1.1em"><span class="pill" style="background:#1A2230;color:#7FA0FF">predict</span><span class="pill" style="background:#1A2230;color:#7FA0FF">pre-position</span><span class="pill" style="background:#1A2230;color:#7FA0FF">prevent</span></p>
+  <p class="mono" style="color:#6B7280;font-size:.5em;margin-top:1.4em">Gridlock Hackathon 2.0 · Theme 2 - Event-Driven Congestion · Bengaluru Traffic Police × Flipkart</p>
+</section>
+
+<!-- 2 COLD OPEN -->
+<section data-background-color="#0A0B0D">
+  <div class="kicker" style="color:#FF6B6B">4 June 2025 · Chinnaswamy Stadium</div>
+  <h1 style="color:#fff;font-size:2.6em">11 dead.</h1>
+  <p class="lead" style="color:#E6E8EC;max-width:20em;font-size:1.22em">~3 lakh crowd at a 35,000-seat stadium. ~12 hours notice. Only <strong style="color:#FF6B6B">79 of 515</strong> officers posted outside the gates. The control room never alerted the field.</p>
+  <p class="big" style="color:#fff;margin-top:.7em">Not a data problem. A <span style="color:#7FA0FF">deployment</span> problem.</p>
+  <p class="lead" style="color:#9CA3AF">No tool existed to forecast the surge and pre-position the force. So we built one.</p>
+  <div class="src" style="color:#4B5563">Source: D'Cunha commission report (accepted by Karnataka Cabinet)</div>
+</section>
+
+<!-- 3 WHY NOW -->
+<section>
+  <div class="kicker">Why now</div>
+  <h2>Three curves are colliding.</h2>
+  <div class="grid g3" style="margin-top:.5em">
+    <div class="card"><div class="stat ink">16.6<span style="font-size:.4em"> km/h</span></div><div class="statlbl">Bengaluru rush-hour speed - <strong>3rd-slowest city on Earth</strong> (TomTom 2025)</div></div>
+    <div class="card"><div class="stat">AI-native</div><div class="statlbl">Vernacular LLMs (Kannada/Hindi), cheap conformal forecasting, agentic voice - newly possible</div></div>
+    <div class="card"><div class="stat ink">DPDP<br><span style="font-size:.4em">2023 + MeghRaj</span></div><div class="statlbl">Sovereign-cloud mandate → on-prem India-resident AI is now buyable by govt</div></div>
+  </div>
+  <p class="lead" style="margin-top:.8em">For the first time, a <strong>beat constable can command a forecasting engine - by voice, in Kannada.</strong></p>
+</section>
+
+<!-- 4 PROBLEM -->
+<section>
+  <div class="kicker">The problem</div>
+  <h2>Today, deployment is a guess.</h2>
+  <div class="grid g2" style="margin-top:.4em">
+    <div class="card"><div class="stat red">~54%</div><div class="statlbl">Traffic-police manpower shortage (1 : 700 vs benchmark)</div></div>
+    <div class="card"><div class="stat ink">15 min</div><div class="statlbl">ASTraM alerts - <em>after</em> the jam forms. Reactive, never pre-emptive.</div></div>
+    <div class="card"><div class="stat ink">"local req."</div><div class="statlbl">Bandobast force = experience guess, no formula (the RCB failure)</div></div>
+    <div class="card"><div class="stat red">4 hrs</div><div class="statlbl">A single ORR breakdown → standstill, handled reactively today</div></div>
+  </div>
+  <p class="lead center" style="margin-top:.7em"><strong>No forward forecast → no pre-positioning math.</strong> Gut + roster + reaction.</p>
+</section>
+
+<!-- 5 MARKET -->
+<section>
+  <div class="kicker">The market</div>
+  <h2>A ₹20,000 crore wound - one city.</h2>
+  <div class="grid g4" style="margin-top:.4em">
+    <div class="card b"><div class="stat">₹20,000<span style="font-size:.4em"> cr/yr</span></div><div class="statlbl">Bengaluru's annual congestion loss (TQI, Oct 2024)</div></div>
+    <div class="card"><div class="stat ink">₹47,652<span style="font-size:.4em"> cr</span></div><div class="statlbl">Smart Cities Mission spend · <strong>100 cities</strong> - our SAM</div></div>
+    <div class="card"><div class="stat">$323→995M</div><div class="statlbl">India ITMS market by 2030 · <strong>21.3% CAGR</strong></div></div>
+    <div class="card"><div class="stat ink">$28.6B</div><div class="statlbl">Global ITMS market by 2030 - the TAM ceiling</div></div>
+  </div>
+  <p class="lead" style="margin-top:.7em"><strong>SOM</strong> Bengaluru/BTP → <strong>SAM</strong> 100 Smart-City + state police → <strong>TAM</strong> public-safety ops, BMTC, disaster &amp; crowd events. India is <strong>10× underpenetrated</strong> vs US EMS/FSP.</p>
+  <div class="src">Sources: BusinessToday/Swarajya (TQI 2024) · IBEF Smart Cities Mission · Grand View Research India ITMS 2024-2030</div>
+</section>
+
+<!-- 6 PRODUCT -->
+<section>
+  <div class="kicker">The product</div>
+  <h2>Praharī turns risk into a deployment order.</h2>
+  <div class="flow" style="margin:.6em 0">
+    <div class="node ink">ASTraM<br>incident feed</div><span class="arrow">→</span>
+    <div class="node blue">LEARNED<br>forecast risk</div><span class="arrow">→</span>
+    <div class="node blue">PRESCRIBED<br>place · staff · divert</div><span class="arrow">→</span>
+    <div class="node blue">VALIDATE<br>with / without sim</div><span class="arrow">→</span>
+    <div class="node ink">ACT<br>officer approves</div>
+  </div>
+  <div class="grid g3" style="margin-top:.3em">
+    <div class="card"><h3>Forecast</h3><p class="tag">LightGBM-Poisson + conformal upper bound. Incident intensity per corridor × shift.</p></div>
+    <div class="card"><h3>Prescribe</h3><p class="tag">MCLP placement + Erlang-C staffing + k-shortest-path diversion + IRC SP:55 barricade.</p></div>
+    <div class="card"><h3>Validate</h3><p class="tag">Larson 2-level sim → coverage % &amp; response-time, with-vs-without, before anyone moves.</p></div>
+  </div>
+  <p class="lead center" style="margin-top:.4em">One contract - <span class="mono">forecast.parquet</span> - model re-tunes without touching the rest.</p>
+</section>
+
+<!-- 7 SCREENSHOT: COMMAND CENTER -->
+<section data-background-color="#0A0B0D" data-background-image="../productImage/1.png" data-background-size="contain" data-background-position="center">
+  <div class="cap">COMMAND CENTER · <span class="b">live real-event replay</span> · real Bengaluru map</div>
+  <div class="botbar">
+    <div class="chip"><b>8,173</b> real ASTraM events</div>
+    <div class="chip"><b>1× · 4× · 16×</b> replay clock</div>
+    <div class="chip">3 live alert triggers</div>
+    <div class="chip"><b>predicted-vs-actual</b> hit-rate</div>
+  </div>
+</section>
+
+<!-- 8 SCREENSHOT: SURGE / RCB FIX -->
+<section>
+  <div class="kicker">The RCB fix · planned-event surge</div>
+  <h2 style="font-size:1.15em">It would have seen the RCB surge coming.</h2>
+  <div class="grid g2" style="grid-template-columns:1.35fr 1fr;align-items:center">
+    <img class="shot" src="../productImage/3.png" alt="Crowd Surge Early Warning">
+    <div>
+      <ul>
+        <li><strong>RCB match-end surge</strong> flagged CRITICAL - 280,000 dispersing</li>
+        <li>Metro ridership <strong>966,000</strong> · social buzz <strong>17,000,000</strong> - the signals nobody fused</li>
+        <li>One tap → <strong>Bandobast</strong>: manpower + IRC SP:55 barricades + diversion</li>
+        <li>"Pre-position 60+ officers on CBD 1 - activate playbook 48h ahead"</li>
+      </ul>
+      <p class="lead" style="font-size:.8em;margin-top:.4em">12 hours of guesswork → <strong>12 seconds</strong>, editable &amp; audited.</p>
+    </div>
+  </div>
+  <div class="src">Screenshot: Praharī Crowd-Surge Early-Warning (live build)</div>
+</section>
+
+<!-- 9 SCREENSHOT: DIVERSION + BARRICADE -->
+<section>
+  <div class="kicker">Diversion &amp; barricade - codified, not hand-drawn</div>
+  <h2 style="font-size:1.15em">Close a corridor → instant detour + barricade bill.</h2>
+  <div class="grid g2" style="grid-template-columns:1.45fr 1fr;align-items:center">
+    <img class="shot" src="../productImage/4.png" alt="Diversion and Barricade Planner">
+    <div>
+      <ul>
+        <li>k-shortest-path detour on the real corridor graph</li>
+        <li><strong>IRC SP:55</strong> bill of materials: Type-III barriers, cones, drums, flagmen, night-lanterns</li>
+        <li>Signal-preempt list for interior corridors</li>
+        <li>Export barricade order → PDF · shift public advisory</li>
+      </ul>
+      <p class="lead" style="font-size:.8em;margin-top:.4em">The event-diversion SOP BTP never had - generated, editable.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 10 SCREENSHOT: VOICE / FIELD -->
+<section>
+  <div class="kicker">Voice-native · for the frontline officer</div>
+  <h2 style="font-size:1.15em">Run the city by voice - in Kannada.</h2>
+  <div class="grid g2" style="grid-template-columns:1fr 1.25fr;align-items:center">
+    <div>
+      <div class="grid g2" style="gap:12px">
+        <div class="card"><div class="stat">26</div><div class="statlbl">Voice commands</div></div>
+        <div class="card"><div class="stat ink">KN·EN·HI</div><div class="statlbl">Sarvam Saaras+Bulbul v3</div></div>
+        <div class="card"><div class="stat green">HITL</div><div class="statlbl">Confirm every mutation</div></div>
+        <div class="card"><div class="stat ink">143</div><div class="statlbl">Voice tests passing</div></div>
+      </div>
+      <p class="lead" style="font-size:.8em;margin-top:.5em">The officer <strong>talks to it</strong> - not a data scientist.</p>
+    </div>
+    <img class="shot" src="../productImage/9.png" alt="Field PWA voice console">
+  </div>
+</section>
+
+<!-- 11 SCREENSHOT: COPILOT / AI -->
+<section>
+  <div class="kicker">AI-native · grounded copilot</div>
+  <h2 style="font-size:1.15em">Ask anything. Every number traces to a tool.</h2>
+  <div class="grid g2" style="grid-template-columns:1.4fr 1fr;align-items:center">
+    <img class="shot" src="../productImage/7.png" alt="AI Copilot with risk heatmap">
+    <div>
+      <ul>
+        <li><strong>LiteLLM gateway</strong> → Claude Opus 4.8 / Sonnet 4.6 / Haiku 4.5 + Gemini (video)</li>
+        <li>Pydantic-AI agents + <strong>MCP tools</strong>; pgvector RAG, enforced citations</li>
+        <li>"Where deploy 16 units S2 tonight?" → answer + live risk heatmap</li>
+        <li>Grounded-by-construction → <strong>no hallucinated metrics</strong></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 12 RESULTS TABLES -->
+<section>
+  <div class="kicker">The proof · real results</div>
+  <h2>It beats every baseline. Honestly.</h2>
+  <div class="grid g2">
+    <div>
+      <h3 style="font-size:.82em">Forecast - walk-forward, held-out (8,001 rows)</h3>
+      <table class="cmp">
+        <tr><th>Metric</th><th>Praharī</th><th>best baseline</th></tr>
+        <tr><td>Poisson deviance ↓</td><td class="win">1.0907</td><td>1.136 (hist)</td></tr>
+        <tr><td>Precision@5 ↑</td><td class="win">0.624</td><td>0.619 (hist)</td></tr>
+        <tr><td>PAI / PEI</td><td class="win">1.97 / 0.62</td><td>-</td></tr>
+        <tr><td>PICP @ 90%</td><td class="win">0.918</td><td>-</td></tr>
+        <tr><td>Calibration slope</td><td class="win">0.994</td><td>1.377 (raw)</td></tr>
+      </table>
+    </div>
+    <div>
+      <h3 style="font-size:.82em">Deployment - MCLP + Erlang-C (8 units)</h3>
+      <div class="grid g2" style="gap:12px">
+        <div class="card"><div class="stat green">48→92%</div><div class="statlbl">Coverage vs no-action</div></div>
+        <div class="card"><div class="stat green">10.8→6.6<span style="font-size:.4em"> min</span></div><div class="statlbl">Expected response</div></div>
+        <div class="card"><div class="stat ink">0.239</div><div class="statlbl">Coverage Gini (equity floor)</div></div>
+        <div class="card"><div class="stat ink">0.717</div><div class="statlbl">Severity F1-macro (leak-safe)</div></div>
+      </div>
+    </div>
+  </div>
+  <p class="tag center" style="margin-top:.4em">Honest: predicts <strong>incident risk, not measured delay</strong>. Post-event clearance MAE 105.65 min surfaced as a lesson, not hidden.</p>
+</section>
+
+<!-- 13 SCREENSHOT: ANALYTICS PROOF -->
+<section data-background-color="#0A0B0D" data-background-image="../productImage/8.png" data-background-size="contain" data-background-position="center">
+  <div class="cap">ANALYTICS · <span class="b">92.1% coverage · 6.6 min response · +44 pts vs BAU</span> · beats baselines in-app</div>
+  <div class="botbar"><div class="chip">model honesty, served live from <b>/model-card</b> &amp; <b>/validation</b></div></div>
+</section>
+
+<!-- 14 ML MODEL DETAILS -->
+<section>
+  <div class="kicker">ML model details</div>
+  <h2 style="font-size:1.18em">Four models, one honest contract.</h2>
+  <div class="grid g2" style="margin-top:.25em">
+    <div class="card"><h3 style="font-size:.72em">1 · Forecast - LightGBM Poisson</h3><p class="tag">num_leaves 31 · lr 0.03 · L2 1.0 · n_est 2000 · early-stop 100. Isotonic calibration + MAPIE conformal (3-quantile, α=0.1). Blend w=0.6 to causal mean. 8 feature groups. Walk-forward 5 folds.<br><strong>Poisson-dev 1.0907 · P@5 0.624 · PICP 0.918 · calib 0.994</strong></p></div>
+    <div class="card"><h3 style="font-size:.72em">2 · Optimization - MCLP + Erlang-C</h3><p class="tag">MCLP placement (PuLP/HiGHS), severity-fused demand, soft Gini equity floor. Erlang-C staffing P(wait&gt;τ)≤0.2. Larson 2-level response sim.<br><strong>Coverage 48→92% · response 6.6 min · Gini 0.239</strong></p></div>
+    <div class="card"><h3 style="font-size:.72em">3 · Severity - LightGBM multiclass</h3><p class="tag">3-class (low / elevated / critical), class-weighted, 42 leakage-safe features (causality + bilingual text + LSA). Chronological split.<br><strong>F1-macro 0.717 · F1-weighted 0.832</strong></p></div>
+    <div class="card"><h3 style="font-size:.72em">4 · Clearance - LightGBM log1p regression</h3><p class="tag">log1p count regression, right-censored aware (62% never-closed). Per-corridor exp_clearance_min feeds Erlang-C. OR service-time = WeibullAFT RMST. + Hawkes cascade · IRC SP:55.<br><strong>CV L1/MAE 52.3 min · honest post-event 105.65 min</strong></p></div>
+  </div>
+  <p class="tag center" style="margin-top:.2em">Dataset: 8,173 events · 21 corridors · 152 days (2023-11-09 to 2024-04-08) · 3 shifts. Predicts incident risk, not measured delay.</p>
+</section>
+
+<!-- 15 DATA -> FEATURES -->
+<section>
+  <div class="kicker">Data → features pipeline</div>
+  <h2 style="font-size:1.1em">8,173 raw events → leakage-safe feature matrix.</h2>
+  <div class="flow" style="margin:.3em 0">
+    <div class="node">ASTraM CSV</div><span class="arrow">→</span>
+    <div class="node">IST parse · dedup</div><span class="arrow">→</span>
+    <div class="node">snap 21 corridors</div><span class="arrow">→</span>
+    <div class="node">3×8h shift bins</div><span class="arrow">→</span>
+    <div class="node blue">panel 0-filled · exposure offset</div>
+  </div>
+  <table class="cmp" style="font-size:.5em;margin-top:.2em">
+    <tr><th>Feature group</th><th>Signal (all past-only, shift(1) before rolling)</th></tr>
+    <tr><td>cyclical (8)</td><td>sin/cos of shift · dow · month · doy</td></tr>
+    <tr><td>calendar (5)</td><td>weekend · KA holiday · days-to-holiday · long-weekend · anomaly_day (prior day)</td></tr>
+    <tr><td>lags (3)</td><td>lag_1 prev shift · lag_3 prev day · lag_21 prev week</td></tr>
+    <tr><td>rolling (8)</td><td>mean/std 3·9·21 + EWMA hl9 + roll_cshift_mean (causal base-rate)</td></tr>
+    <tr><td>spatial (3)</td><td>BallTree k=3 neighbor prev · zone-mean · city-mean (hierarchical)</td></tr>
+    <tr><td>severity (4)</td><td>rolling closure-rate · priority-high · breakdown-share · time-since-last</td></tr>
+    <tr><td>text (~10)</td><td>bilingual concept counts (closure/accident/breakdown/water/vip/tree…) + Kannada-share</td></tr>
+    <tr><td>static (2)</td><td>betweenness centrality · dist-to-bottleneck km</td></tr>
+    <tr><td>categorical (3)</td><td>corridor · zone · police_station — native LightGBM</td></tr>
+  </table>
+  <p class="tag center" style="margin-top:.2em">Leakage-safe by construction · joblib-cached per group → flipping a group = instant ablation.</p>
+</section>
+
+<!-- 16 MODELING + VALIDATION -->
+<section>
+  <div class="kicker">Modeling + validation</div>
+  <h2 style="font-size:1.1em">LightGBM-Poisson - calibrated, conformal, walk-forward.</h2>
+  <div class="flow" style="margin:.3em 0;font-size:.86em">
+    <div class="node">features + log(exposure)</div><span class="arrow">→</span>
+    <div class="node blue">LightGBM Poisson</div><span class="arrow">→</span>
+    <div class="node">× exposure</div><span class="arrow">→</span>
+    <div class="node">blend 0.6 + 0.4 base-rate</div><span class="arrow">→</span>
+    <div class="node">isotonic calib</div><span class="arrow">→</span>
+    <div class="node blue">MAPIE conformal → λ_point, λ_upper</div>
+  </div>
+  <div class="grid g2" style="margin-top:.2em">
+    <div class="card"><h3 style="font-size:.74em">Model</h3><p class="tag">objective=poisson (beats tweedie on walk-forward dev) · num_leaves 31 · lr 0.03 · L2 1.0 · min_child 50 · feat/bag 0.8 · n_est 2000 · early-stop 100. init_score=log(exposure) → learns true rate net of Monday-dip. Blend 0.6·LGBM + 0.4·causal base-rate. Isotonic recalibration (slope 1.377→0.994). MAPIE CQR 90% (3 quantile LGBMs) → λ_upper = robust demand.</p></div>
+    <div class="card"><h3 style="font-size:.74em">Validation - expanding walk-forward</h3><p class="tag">5 folds · 8,001 held-out rows · train dates strictly &lt; test · inner 15% early-stop.</p>
+      <table class="cmp" style="font-size:.78em;margin-top:.2em"><tr><th>metric</th><th>Praharī</th><th>baseline</th></tr>
+      <tr><td>Poisson dev ↓</td><td class="win">1.0907</td><td>1.136 hist · 1.758 seas</td></tr>
+      <tr><td>Precision@5 ↑</td><td class="win">0.624</td><td>0.619 hist</td></tr>
+      <tr><td>PICP@90 / PAI</td><td class="win">0.918 / 1.97</td><td>-</td></tr></table>
+    </div>
+  </div>
+  <p class="tag center" style="margin-top:.15em">0 outcome labels → strict LEARNED (forecast) vs PRESCRIBED (OR) split. Predicts incident risk, not measured delay.</p>
+</section>
+
+<!-- 17 ARCHITECTURE SVG -->
+<section>
+  <div class="kicker">System architecture</div>
+  <img src="architecture.svg" alt="System architecture" style="width:100%;border:none;box-shadow:none;border-radius:0;margin-top:.2em">
+</section>
+
+<!-- 16 TECH STACK -->
+<section>
+  <div class="kicker">Tech stack</div>
+  <h2 style="font-size:1.18em">Production-grade, India-sovereign.</h2>
+  <div class="grid g3" style="margin-top:.3em">
+    <div class="card"><h3 style="font-size:.66em">Frontend</h3><p class="tag">Next.js 16 · React 19 · TypeScript · deck.gl 9.3 · MapLibre GL 5.24 · Zustand 5 · TanStack Query 5 · Tailwind 4 · Recharts</p></div>
+    <div class="card"><h3 style="font-size:.66em">Backend</h3><p class="tag">FastAPI · Uvicorn · Pydantic v2 · sse-starlette (SSE) · orjson · httpx · threadpool solves</p></div>
+    <div class="card"><h3 style="font-size:.66em">ML / OR</h3><p class="tag">LightGBM · MAPIE conformal · PuLP / HiGHS · lifelines (WeibullAFT) · NetworkX · scikit-learn · pandas · numpy · pyarrow</p></div>
+    <div class="card"><h3 style="font-size:.66em">AI-native</h3><p class="tag">LiteLLM gateway · Claude Opus 4.8 / Sonnet 4.6 / Haiku 4.5 · Gemini · Pydantic-AI · MCP tools · pgvector RAG · Sarvam Saaras + Bulbul v3</p></div>
+    <div class="card"><h3 style="font-size:.66em">Data</h3><p class="tag">PostgreSQL 17 · PostGIS 3.6 · TimescaleDB · pgvector 0.8 · Valkey cache · 16 parquet / pkl / json artifacts</p></div>
+    <div class="card"><h3 style="font-size:.66em">Infra</h3><p class="tag">Docker · docker-compose · nginx · SSE realtime · AWS ap-south-1 → MeghRaj / NIC (DPDP residency) · integrations env-flagged</p></div>
+  </div>
+</section>
+
+<!-- 15 TRUST -->
+<section>
+  <div class="kicker">Trust - the India moat</div>
+  <h2>The reason a police force can actually buy this.</h2>
+  <div class="grid g2" style="margin-top:.3em">
+    <div class="card"><ul>
+      <li><strong>Roads, never persons.</strong> Corridor-level only; plates dropped (PII).</li>
+      <li><strong>Demand, not enforcement.</strong> No PredPol feedback loop.</li>
+      <li><strong>Assist, not decide.</strong> HITL approve/edit on every action.</li>
+    </ul></div>
+    <div class="card"><ul>
+      <li><strong>Hash-chain audit</strong> - every rec + decision, RTI / court-ready.</li>
+      <li><strong>Confidence + abstain + override-with-reason</strong> per card.</li>
+      <li><strong>DPDP 2023 §17(1)(c) + §8</strong>, data-in-India, model card published.</li>
+    </ul></div>
+  </div>
+  <p class="lead center" style="margin-top:.5em">PredPol &amp; ShotSpotter died over person-scoring and no audit. <strong>We designed against both.</strong></p>
+</section>
+
+<!-- 16 COMPETITION -->
+<section>
+  <div class="kicker">Competition</div>
+  <h2>Everyone watches. We deploy.</h2>
+  <table class="cmp" style="margin-top:.3em">
+    <tr><th>System</th><th>What it does</th><th>Praharī's edge</th></tr>
+    <tr><td>ASTraM (Arcadis)</td><td>Descriptive · 15-min alerts</td><td class="win">We are the prescriptive layer on top</td></tr>
+    <tr><td>Mappls / TomTom</td><td>Reroute <em>drivers</em></td><td class="win">We deploy <em>police</em>, pre-emptively</td></tr>
+    <tr><td>PredPol / ShotSpotter</td><td>Score persons (banned)</td><td class="win">Places-only, audited, DPDP-safe</td></tr>
+    <tr><td>GRAND-VISION (research)</td><td>DL→MIP deploy (Singapore)</td><td class="win">Indian, vernacular-voice, on-prem, shipped</td></tr>
+  </table>
+  <p class="lead center" style="margin-top:.5em">Axis: <strong>predictive × deployment-action</strong> - we sit alone, top-right.</p>
+</section>
+
+<!-- 17 GTM -->
+<section>
+  <div class="kicker">Go-to-market &amp; model</div>
+  <h2>Land on ASTraM. Expand to the nation.</h2>
+  <div class="flow" style="margin:.4em 0">
+    <div class="node blue">ASTraM MoU</div><span class="arrow">→</span><div class="node">1 corridor pilot</div><span class="arrow">→</span>
+    <div class="node">Bengaluru city</div><span class="arrow">→</span><div class="node">100 Smart Cities + state police</div><span class="arrow">→</span>
+    <div class="node ink">BMTC · disaster · crowd ops</div>
+  </div>
+  <div class="grid g2" style="margin-top:.4em">
+    <div class="card"><h3 style="font-size:.85em">Business model</h3><p class="tag">Per-city annual SaaS (police + municipal + Smart-City funds) · per-seat field app · integration/MoU revenue · data-platform upsell. Via GeM procurement.</p></div>
+    <div class="card"><h3 style="font-size:.85em">Why it sticks</h3><p class="tag">Lives in daily ops + immutable audit = high switching cost. Complement, don't replace - zero new hardware.</p></div>
+  </div>
+  <p class="lead center" style="margin-top:.3em">Wedge = <strong>officer usefulness</strong>, not surveillance.</p>
+</section>
+
+<!-- 18 ROADMAP -->
+<section>
+  <div class="kicker">Roadmap</div>
+  <h2>From shipped demo to national OS.</h2>
+  <div class="grid g4" style="margin-top:.5em">
+    <div class="card b"><h3>Contest ✅</h3><p class="tag">Shipped, offline. Forecast + OR + live replay + voice + audit.</p></div>
+    <div class="card"><h3>Finale</h3><p class="tag">Mappls live · real-LLM grounding · full voice · anomaly agent.</p></div>
+    <div class="card"><h3>Production</h3><p class="tag">ASTraM MoU · CCTV VLM · RAG SOPs · multi-city · MeghRaj.</p></div>
+    <div class="card"><h3>Category</h3><p class="tag">The public-safety deployment OS for every Indian city.</p></div>
+  </div>
+</section>
+
+<!-- 19 TEAM -->
+<section>
+  <div class="kicker">The team</div>
+  <h2>notGRPO <span style="color:var(--muted);font-weight:600">· IIIT Gwalior</span></h2>
+  <div class="grid g4" style="margin-top:.6em">
+    <div class="card b" style="text-align:center">
+      <div style="width:88px;height:88px;border-radius:50%;background:#fff;color:var(--blue);font-weight:800;font-size:1.0em;display:flex;align-items:center;justify-content:center;margin:0 auto .5em">RR</div>
+      <div style="font-weight:800;font-size:.66em;color:#fff">Ronit Raj</div>
+      <div style="font-size:.5em;color:#D8E3FF;font-family:'IBM Plex Mono',monospace;margin-top:.3em">TEAM LEADER</div>
+    </div>
+    <div class="card" style="text-align:center">
+      <div style="width:88px;height:88px;border-radius:50%;background:#EAF0FF;color:var(--blue);font-weight:800;font-size:1.0em;display:flex;align-items:center;justify-content:center;margin:0 auto .5em">KS</div>
+      <div style="font-weight:800;font-size:.66em">Khushi Singh</div>
+      <div style="font-size:.5em;color:var(--muted);font-family:'IBM Plex Mono',monospace;margin-top:.3em">MEMBER</div>
+    </div>
+    <div class="card" style="text-align:center">
+      <div style="width:88px;height:88px;border-radius:50%;background:#EAF0FF;color:var(--blue);font-weight:800;font-size:1.0em;display:flex;align-items:center;justify-content:center;margin:0 auto .5em">VK</div>
+      <div style="font-weight:800;font-size:.66em">Vibhor Kumar</div>
+      <div style="font-size:.5em;color:var(--muted);font-family:'IBM Plex Mono',monospace;margin-top:.3em">MEMBER</div>
+    </div>
+    <div class="card" style="text-align:center">
+      <div style="width:88px;height:88px;border-radius:50%;background:#EAF0FF;color:var(--blue);font-weight:800;font-size:1.0em;display:flex;align-items:center;justify-content:center;margin:0 auto .5em">JT</div>
+      <div style="font-weight:800;font-size:.58em">Jaipreeth Tiruvaipati</div>
+      <div style="font-size:.5em;color:var(--muted);font-family:'IBM Plex Mono',monospace;margin-top:.3em">MEMBER</div>
+    </div>
+  </div>
+  <p class="lead center" style="margin-top:.8em">Team Leader - Ronit Raj · <span class="mono" style="font-size:.8em">dev.ronitraj@gmail.com</span></p>
+</section>
+
+<!-- 20 CLOSE -->
+<section data-background-color="#0052FF">
+  <div class="kicker" style="color:#BFD2FF">The vision</div>
+  <h1 style="color:#fff;font-size:2.0em;max-width:18em">Every Indian city, pre-positioned before the crisis - not after.</h1>
+  <p class="lead" style="color:#E6ECFF;max-width:20em">In the officer's own language. With a human in command. On sovereign soil.</p>
+  <p class="big" style="color:#fff;margin-top:.6em">Praharī · प्रहरी</p>
+  <p class="mono" style="color:#BFD2FF;font-size:.55em">thisisprahari.vercel.app · Theme 2 · BTP × Flipkart</p>
+</section>
+
+</div></div>
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reveal.js"></script>
+<script>
+Reveal.initialize({hash:true, slideNumber:'c/t', transition:'fade', width:1280, height:720, margin:0.055, controls:true, progress:true});
+</script>
+</body>
+</html>

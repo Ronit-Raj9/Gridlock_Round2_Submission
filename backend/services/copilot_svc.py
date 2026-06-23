@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from backend.data.artifacts import AppCtx
-from backend.services import rag_svc, voice_context_svc
+from backend.services import ops_narrative, rag_svc, voice_context_svc
 from backend.util import resolve_date, shift_to_internal
 
 
@@ -45,24 +45,7 @@ def format_ui_snapshot(ui: dict[str, Any] | None) -> str:
 
 def format_ops_snapshot(ops: dict[str, Any]) -> str:
     """Layer B — forward-looking forecast + actions + unacked incidents."""
-    lines = [f"Ops snapshot as_of {ops.get('as_of', 'now')}:"]
-    for item in ops.get("forecast_top") or []:
-        lines.append(
-            f"  - Forecast hotspot: {item.get('corridor_name')} "
-            f"(~{item.get('predicted')} predicted events)"
-        )
-    for act in ops.get("top_actions") or []:
-        lines.append(
-            f"  - Action #{act.get('rank')}: {act.get('title')} "
-            f"({act.get('units', 0)} units, conf {act.get('confidence', 0):.0%})"
-        )
-    for inc in ops.get("unacked_incidents") or []:
-        lines.append(
-            f"  - Open alert: {inc.get('corridor_name')} tier {inc.get('tier')} id {inc.get('id')}"
-        )
-    if len(lines) == 1:
-        lines.append("  (no forward-looking items for this shift)")
-    return "\n".join(lines)
+    return "\n".join(ops_narrative.render_ops_lines(ops, ui=None, mode="forecast"))
 
 
 def format_rag_hits(rag: dict[str, Any]) -> tuple[str, list[dict]]:
@@ -96,8 +79,11 @@ def build_retrieval(
     """Assemble full copilot context bundle for the LLM / template paths."""
     d = resolve_date(ctx, date)
     s_int = shift_to_internal(shift_api) if shift_api else 0
+    replay_clock_t = (ui_snapshot or {}).get("replay_clock_t")
 
-    ops = voice_context_svc.build_context(ctx, d, s_int)
+    ops = voice_context_svc.build_context(
+        ctx, d, s_int, replay_clock_t=replay_clock_t,
+    )
     rag = rag_svc.query(query or "shift deployment protocol", k=3)
     rag_text, rag_sources = format_rag_hits(rag)
 

@@ -6,6 +6,9 @@ export interface Corridor {
   lat: number
   lon: number
   zone: string | null
+  /** Theme-2 graph features (GET /corridors now includes these) */
+  betweenness?: number | null
+  dist_bottleneck_km?: number | null
 }
 
 export interface ForecastRow {
@@ -718,4 +721,137 @@ export interface AlertSettings {
   ack_fatigue_min: number
   channels: string[]
   updated_at?: string
+}
+
+/* ─── Theme 2: incident-driven congestion (severity / clearance / post-event) ─── */
+
+/** GET /severity — per-corridor incident severity index */
+export interface Severity {
+  corridor_id: number
+  severity_index: number
+  n_events: number
+  share_elevated: number
+  share_critical: number
+}
+
+/** One classified event row in GET /severity/events */
+export interface SeverityEvent {
+  event_id: string
+  corridor_id: number
+  pred_class: number
+  pred_label: 'low' | 'elevated' | 'critical' | string
+  proba_low: number
+  proba_elevated: number
+  proba_critical: number
+  top_drivers: string[]
+}
+
+export interface SeverityEventsRes {
+  events: SeverityEvent[]
+}
+
+/** GET /clearance — expected incident-clearance time per corridor */
+export interface ClearanceRow {
+  corridor_id: number
+  exp_clearance_min: number
+  n_events: number
+}
+
+/* ─── Post-event analysis report (GET /post-event) ─── */
+
+export interface PostEventForecastCorridor {
+  corridor_id: number
+  corridor_name?: string | null
+  bias?: number
+  mae?: number
+  [key: string]: unknown
+}
+
+export interface PostEventForecast {
+  overall: Record<string, unknown>
+  per_corridor: PostEventForecastCorridor[]
+  under_forecast_corridors: PostEventForecastCorridor[]
+  over_forecast_corridors: PostEventForecastCorridor[]
+}
+
+export interface PostEventSeverityBreakdown {
+  key: string
+  n_events: number
+  accuracy?: number
+  f1?: number
+  [key: string]: unknown
+}
+
+export interface PostEventSeverity {
+  overall: Record<string, unknown>
+  by_event_type: PostEventSeverityBreakdown[]
+  by_event_cause: PostEventSeverityBreakdown[]
+}
+
+export interface PostEventClearanceRow {
+  key?: string
+  corridor_id?: number
+  corridor_name?: string | null
+  mae_min?: number
+  pred_min?: number
+  obs_min?: number
+  [key: string]: unknown
+}
+
+export interface PostEventClearance {
+  overall: Record<string, unknown>
+  per_corridor: PostEventClearanceRow[]
+  by_cause: PostEventClearanceRow[]
+  worst_corridors: PostEventClearanceRow[]
+}
+
+export interface PostEventLesson {
+  domain: string
+  severity: string
+  finding: string
+  action: string
+  rank: number
+}
+
+export interface PostEventReport {
+  forecast: PostEventForecast
+  severity: PostEventSeverity
+  clearance: PostEventClearance
+  lessons: PostEventLesson[]
+}
+
+/* ─── Model-card calibration (GET /model-card/calibration) ─── */
+
+export interface CalibrationBin {
+  mean_pred_recal: number
+  mean_obs: number
+}
+
+export interface Calibration {
+  bin_table: CalibrationBin[]
+  bin_mae_before: number
+  bin_mae_after: number
+  slope_before: number
+  slope_after: number
+}
+
+/** GET /diversions — precomputed detour bundles keyed by corridor id */
+export interface DiversionEntry {
+  primary: number[]
+  alt: number[]
+  preempt: number[]
+  barricade?: Record<string, unknown>
+  src?: number
+  dst?: number
+  stretch_min?: number
+}
+
+export type DiversionsRes = Record<string, DiversionEntry>
+
+/** GET /allocation — coverage plan rows */
+export interface AllocationRow {
+  corridor_id: number
+  units: number
+  covered: boolean
+  exp_resp_min: number
 }

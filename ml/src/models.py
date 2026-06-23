@@ -105,6 +105,47 @@ def _lgb_rate(model, X) -> np.ndarray:
     return np.clip(model.predict(X), 0.0, None)
 
 
+# --------------------------------------------------------------------------- #
+# Isotonic recalibration of lambda_point
+# --------------------------------------------------------------------------- #
+# The blended LightGBM rate is mis-calibrated: the mid-range over-predicts (~40%)
+# while the top decile under-predicts (mean-reversion flattening from the base-rate
+# blend). A monotone isotonic map raw_lambda -> E[y | raw_lambda] fixes the bias
+# WITHOUT changing corridor ranking (it is non-decreasing). It is fit LEAKAGE-SAFE
+# on a PAST time fold only (see forecast._conformal_full) and stored in model.pkl.
+def fit_calibrator(raw_point, y):
+    """Fit increasing IsotonicRegression mapping raw lambda_point -> observed y.
+
+    Leakage-safe: callers MUST pass a PAST fit-fold's (raw_point, y) only, never
+    full-data predictions. out_of_bounds='clip' so test-time points beyond the
+    fit range are clamped to the calibrated endpoints. Returns the fitted
+    IsotonicRegression, or None if it cannot be fit.
+    """
+    from sklearn.isotonic import IsotonicRegression
+
+    rp = np.asarray(raw_point, dtype=float).ravel()
+    yy = np.asarray(y, dtype=float).ravel()
+    mask = np.isfinite(rp) & np.isfinite(yy)
+    if mask.sum() < 10 or np.unique(rp[mask]).size < 2:
+        return None
+    try:
+        iso = IsotonicRegression(increasing=True, out_of_bounds="clip", y_min=0.0)
+        iso.fit(rp[mask], yy[mask])
+        return iso
+    except Exception:
+        return None
+
+
+def apply_calibrator(calibrator, raw_point) -> np.ndarray:
+    """Apply a fitted calibrator to raw lambda_point; clip >=0. If calibrator is
+    None (fit failed), return the raw point unchanged (clipped >=0)."""
+    rp = np.asarray(raw_point, dtype=float).ravel()
+    if calibrator is None:
+        return np.clip(rp, 0.0, None)
+    out = np.asarray(calibrator.predict(rp), dtype=float).ravel()
+    return np.clip(out, 0.0, None)
+
+
 def predict(model, X, exposure=None, blend: bool = True) -> np.ndarray:
     """Predict expected count.
 

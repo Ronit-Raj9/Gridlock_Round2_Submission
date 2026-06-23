@@ -27,6 +27,17 @@ def shift_to_internal(s: int) -> int:
     return s - 1
 
 
+def shift_to_api(internal: int) -> int:
+    """Map internal 0/1/2 -> API shift 1/2/3. Raise :class:`BadRequest` if not 0..2."""
+    try:
+        internal = int(internal)
+    except (TypeError, ValueError):
+        raise BadRequest(f"shift must be an integer in 0..2, got {internal!r}")
+    if internal not in (0, 1, 2):
+        raise BadRequest(f"shift must be in 0..2, got {internal}")
+    return internal + 1
+
+
 def _frame_dates(ctx: "AppCtx") -> list[str]:
     """Dates present in frames meta (preferred for replay)."""
     meta = (ctx.frames or {}).get("meta", {}) if ctx.frames else {}

@@ -30,15 +30,16 @@
 
 ## 0. Pre-flight / Environment
 
-- [ ] 🔴 Add to `backend/.env`:
-  - [ ] `PRAHARI_ENABLE_VOICE=true`
-  - [ ] `PRAHARI_SARVAM_API_KEY=...` (or `SARVAM_API_KEY=...`)
+- [x] 🔴 Backend env (see `backend/settings.py`):
+  - [x] `PRAHARI_ENABLE_VOICE=true` — master gate (`settings.enable_voice`)
+  - [x] `PRAHARI_SARVAM_API_KEY=...` (falls back to `SARVAM_API_KEY`)
   - [ ] `PRAHARI_ENABLE_LLM=true` + provider key (optional; template fallback works without)
-  - [ ] `PRAHARI_ENABLE_VALKEY=true` + `PRAHARI_VALKEY_URL` (optional; session store, in-mem fallback)
-- [ ] 🔴 Confirm `GET /voice/status` returns `{enabled:true, ready:true}`.
+  - [x] `PRAHARI_ENABLE_VALKEY=true` + `PRAHARI_VALKEY_URL` (optional; in-process session fallback when off)
+- [x] 🔴 `GET /voice/status` returns `{enabled, ready}` — orb gates on `enabled`, mic on `ready`.
 - [ ] 🟡 Frontend `.env.local`: `NEXT_PUBLIC_ALLOW_FIXTURES=false` for live demo.
-- [ ] 🔴 Verify Sarvam langs supported in UI: `en-IN`, `kn-IN`, `hi-IN` minimum.
-- [ ] 🟡 Decide budget per turn target: **3–8K tokens** (enforced by context rules, §6).
+- [x] 🔴 Sarvam langs in UI: `en-IN`, `kn-IN`, `hi-IN`.
+- [x] 🔴 `ffmpeg` baked into `Dockerfile.backend` runtime (STT/TTS transcoding).
+- [ ] 🟡 Token budget per turn target: **3–8K tokens** (enforced by context rules, §6).
 
 ---
 
@@ -67,7 +68,7 @@ Sarvam STT ─▶ Orchestrator (/voice/turn) ─▶ agent.py tools / command rou
 ## 2. Phase 0 — Foundations (schemas + session store)
 
 ### 2.1 Backend schemas
-- [ ] 🔴 Create `backend/schemas/voice_turn.py`:
+- [x] 🔴 Create `backend/schemas/voice_turn.py`:
   - [ ] `VoiceContextRes` (Layer B, **forward-looking only**): `as_of`, `forecast_top[]`, `top_actions[]`, `unacked_incidents[]`, `etag`. **Live KPIs intentionally NOT here** — they live in Layer A (`live_kpis`) to match the replay clock exactly. Optional `&t=` query → server filters events ≤ `t` if voice ever needs server-side "now".
   - [ ] `UiSnapshot` (Layer A): `pathname`, `date`, `shift`, `drawer`, `drawer_open`, `selected_corridor`, `selected_incident`, `map{lon,lat,zoom,frame_hour,layers}`, `connection_live`, `ops_etag?`.
   - [ ] 🔴 **Live-replay fields** (so voice = what's on screen at clock `t`): `replay_clock_t` (ISO ts), `playing` (bool), `speed` (1/4/16), `live_kpis{coverage_pct,exp_resp_min,units,open_incidents}` (client-computed at `t`), `active_incident_ids[]` (revealed & unresolved at `t`).
@@ -77,7 +78,7 @@ Sarvam STT ─▶ Orchestrator (/voice/turn) ─▶ agent.py tools / command rou
 - [ ] 🔴 Reuse existing `OkResp`, `Problem` from `schemas/common.py`.
 
 ### 2.2 Session store
-- [ ] 🔴 Create `backend/voice/session.py`:
+- [x] 🔴 Create `backend/voice/session.py`:
   - [ ] `class VoiceSession` dataclass: `session_id`, `user_id`, `date`, `shift`, `turns[]`, `summary`, `decisions[]`, `pending_confirm`, `ops_snapshot_etag`.
   - [ ] `get(session_id) -> VoiceSession` (create if absent).
   - [ ] `append_turn(sid, role, text, commands?)`.
@@ -267,28 +268,28 @@ type VoiceCommand =
 ## 9. File-by-File Checklist
 
 **Backend (new):**
-- [ ] `backend/schemas/voice_turn.py`
-- [ ] `backend/voice/session.py`
-- [ ] `backend/voice/orchestrator.py`
-- [ ] `backend/services/voice_context_svc.py`
-- [ ] `backend/routers/voice_context.py`
-- [ ] `backend/routers/voice_turn.py`
-- [ ] `backend/tests/test_voice_context.py`, `test_voice_turn.py`
+- [x] `backend/schemas/voice_turn.py`
+- [x] `backend/voice/session.py`
+- [x] `backend/voice/orchestrator.py`
+- [x] `backend/services/voice_context_svc.py`
+- [x] `backend/routers/voice_context.py`
+- [x] `backend/routers/voice_turn.py`
+- [x] `backend/tests/test_voice_context.py`, `test_voice_turn.py`
 
 **Backend (edit):**
-- [ ] `backend/main.py` — register 2 routers.
-- [ ] `backend/ai/agent.py` — expose intent router for reuse (optional refactor; keep tool fns importable).
+- [x] `backend/main.py` — register 2 routers.
+- [x] `backend/ai/agent.py` — `corridor_answer`, intent router reuse.
 
 **Frontend (new):**
-- [ ] `frontend/types/voice.ts`
-- [ ] `frontend/hooks/use-voice-context.ts`
-- [ ] `frontend/lib/voice-executor.ts`
-- [ ] `frontend/components/voice/voice-orb.tsx`
+- [x] `frontend/types/voice.ts`
+- [x] `frontend/hooks/use-voice-context.ts`
+- [x] `frontend/lib/voice-executor.ts`
+- [x] `frontend/components/voice/voice-orb.tsx`
 
 **Frontend (edit):**
-- [ ] `frontend/lib/api/client.ts` — `getVoiceContext`, `voiceTurn`.
-- [ ] `frontend/components/layout/app-shell.tsx` — mount `<VoiceOrb/>`.
-- [ ] `frontend/stores/*` — ensure setters exist for executor (drawer, frameHour, layers).
+- [x] `frontend/lib/api/client.ts` — `getVoiceContext`, `voiceTurn`.
+- [x] `frontend/components/layout/app-shell.tsx` — mount `<VoiceOrb/>` + `VoiceContextProvider`.
+- [x] `frontend/stores/*` — replay setters (`setPlaying`, `setSpeed`, `seekReplay`).
 
 **Config:**
 - [ ] `backend/.env` — voice flags + Sarvam key.
@@ -309,14 +310,25 @@ type VoiceCommand =
 
 ---
 
-## 11. Demo Script (validate after Phase 2)
+## 11. Voice Demo Script (live + fixtures)
 
-1. [ ] "What's the situation?" → spoken KPIs + top incident.
-2. [ ] "Open action queue" → drawer opens, UI unchanged.
-3. [ ] "Assign the first action" → "Confirm assign to Bellary Road 1?".
-4. [ ] "Confirm" → `approveAction` + toast + spoken "Assigned".
-5. [ ] Screen still shows map, queue, audit — voice was just another input.
-6. [ ] Repeat flow in Kannada (`kn-IN`).
+### Command Center (`/`)
+
+1. [x] **"What's the situation?"** → read intent; speaks Layer A KPIs + forecast top; orb shows transcript + optional **Data as of …** freshness line.
+2. [x] **"Open incidents"** → navigate + `set_drawer(incidents)`; route changes, drawer opens.
+3. [x] **"What's the risk at Silk Board?"** → query + corridor resolve (`Silk Board` → id 7); `select_corridor` + `map_fly_to`.
+4. [x] **"Approve the first action"** → mutate HITL; confirm chip + spoken prompt.
+5. [x] **"Confirm"** (voice or tap) → `approve_action` with `confirmed:true`; audit `voice.turn` + `voice.command`.
+
+### Field (`/field`)
+
+1. [x] Set language to **ಕನ್ನಡ (`kn-IN`)**; hold mic → Kannada STT (Saaras codemix).
+2. [x] Response plays via inline `audio_b64` (Bulbul TTS) when `include_audio=true`, else `/voice/tts` fallback.
+
+### Offline / fixtures
+
+- BFF `frontend/app/api/py/[...path]/route.ts` serves Layer B fixture with `severity_top`, `clearance_hints`, `hawkes_flags`, `model_card`, `diversion_ready`, `data_as_of`, `t`, stable ETag.
+- `If-None-Match` round-trips → **304** through BFF (forwards ETag headers).
 
 ---
 
@@ -326,5 +338,25 @@ type VoiceCommand =
 - **No context loss** = decision log + hierarchical summarization + ID references + UI snapshot every turn.
 - **UI parity** = `commands[]` → `voice-executor.ts` → same Zustand + `api.*` as buttons.
 - **Sarvam role** = I/O only; brain stays `agent.py` + services.
-</content>
-</invoke>
+
+---
+
+## 13. Integration Status (2026-06-23)
+
+| Capability | Status | Evidence |
+|---|---|---|
+| read | working | `orchestrator._build_read_speak_text`, `test_read_intent_orchestrator` |
+| navigate | working | `_handle_navigate`, `voice-executor` navigate case |
+| ui_control (play/pause/speed/layer/drawer/frame) | working | `SetPlayingCommand`, `SetSpeedCommand`, `SetDrawerCommand`, `SetFrameHourCommand`, `ToggleLayerCommand` |
+| query | working | `agent.answer` + `ui_snapshot` (`test_query_intent_passes_ui_snapshot`) |
+| corridor (resolve + fly + select) | working | `backend/voice/resolve.py`, `_corridor_fly_commands`, Silk Board → 7 |
+| mutate (ack / approve / override) | working | HITL in `_handle_mutate` / `_handle_confirm`; override + ack tests green |
+| inline-audio | working | `include_audio` → `tts.synthesize`; orb + field pass `include_audio: true` |
+| session-durability | partial | in-process default; optional Valkey (`PRAHARI_ENABLE_VALKEY`) |
+| ETag / 304 | working | `voice_context_svc` etag; BFF forwards `If-None-Match`; `test_voice_context_if_none_match_304` |
+
+**Contract source of truth:** `backend/schemas/voice_turn.py` — mirrored in `frontend/types/voice.ts`.
+
+**Tests:** `51 passed` voice pytest (`conda run -n aisehack pytest backend/tests -k voice -q`).
+
+**Pre-existing tsc (out of scope):** `incidents/page.tsx`, `route.ts` alert-settings, `map-container.tsx`, `client.ts`/`normalize.ts` alert thresholds.

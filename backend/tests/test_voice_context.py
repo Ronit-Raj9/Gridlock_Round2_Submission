@@ -43,6 +43,11 @@ def test_voice_context_shape(client, ctx):
     assert isinstance(body.forecast_top, list)
     assert isinstance(body.top_actions, list)
     assert isinstance(body.unacked_incidents, list)
+    assert isinstance(body.severity_top, list)
+    assert isinstance(body.clearance_hints, list)
+    assert isinstance(body.hawkes_flags, list)
+    assert isinstance(body.diversion_ready, list)
+    assert body.data_as_of
 
     if body.forecast_top:
         row = body.forecast_top[0]
@@ -64,6 +69,18 @@ def test_voice_context_shape(client, ctx):
 
     assert "ETag" in r.headers
     assert r.headers["ETag"].strip('"') == body.etag
+
+
+def test_voice_context_replay_clock_t_param(client, ctx):
+    date = _demo_date(ctx)
+    clock = "2023-11-19T18:00:00+05:30"
+    r = client.get(
+        "/voice/context",
+        params={"date": date, "shift": 1, "t": clock},
+    )
+    assert r.status_code == 200
+    body = VoiceContextRes.model_validate(r.json())
+    assert body.t == clock
 
 
 def test_voice_context_etag_stable(client, ctx):

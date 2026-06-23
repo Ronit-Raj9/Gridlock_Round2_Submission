@@ -18,6 +18,8 @@ interface AlertState {
   dismiss: (id: string) => void
   popToast: () => Incident | undefined
   clearToasts: () => void
+  /** Drop incidents/toasts on date/shift change (replay context reset). */
+  reset: () => void
 }
 
 export const useAlertStore = create<AlertState>((set, get) => ({
@@ -66,4 +68,11 @@ export const useAlertStore = create<AlertState>((set, get) => ({
     return head
   },
   clearToasts: () => set({ toastQueue: [] }),
+  reset: () =>
+    set({
+      incidents: [],
+      unread: 0,
+      dismissed: new Set<string>(),
+      toastQueue: [],
+    }),
 }))

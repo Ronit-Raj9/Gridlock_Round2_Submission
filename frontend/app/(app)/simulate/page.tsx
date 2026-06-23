@@ -44,7 +44,7 @@ export default function SimulatePage() {
   const { scenarios, save, activeId, compareId, setActive, setCompare } = useScenarioStore()
   const incidents = useAlertStore((s) => s.incidents)
   const toggleLayer = useMapStore((s) => s.toggleLayer)
-  const [injectResult, setInjectResult] = useState<Awaited<ReturnType<typeof api.injectEvent>> | null>(null)
+  const [injectResult, setInjectResult] = useState<Awaited<ReturnType<typeof api.injectScenario>> | null>(null)
   const [simResult, setSimResult] = useState<Awaited<ReturnType<typeof api.simulate>> | null>(null)
 
   useSSE(date, shift)
@@ -70,7 +70,15 @@ export default function SimulatePage() {
 
   const injectMut = useMutation({
     mutationFn: () =>
-      api.injectEvent({ date, shift, corridor, magnitude, p: defaultP, robust: true }),
+      api.injectScenario({
+        kind: 'concert',
+        corridor_id: corridor,
+        magnitude,
+        date,
+        shift,
+        p: defaultP,
+        robust: true,
+      }),
     onSuccess: async (data) => {
       setInjectResult(data)
       const sim = await api.simulate({

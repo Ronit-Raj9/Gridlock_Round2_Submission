@@ -28,8 +28,71 @@ import pandas as pd
 from joblib import Memory
 from sklearn.neighbors import BallTree
 
-from src.config import PATHS, N_SHIFTS
+from src.config import PATHS, N_SHIFTS, KNOWN_CHOKEPOINT_COORDS
 from src import contracts as C
+
+_EARTH_R_KM = 6371.0088
+
+
+def _haversine_km(lat1, lon1, lat2, lon2) -> np.ndarray:
+    """Vectorized haversine great-circle distance in km (inputs in degrees)."""
+    lat1, lon1, lat2, lon2 = map(np.radians, (lat1, lon1, lat2, lon2))
+    dlat = lat2 - lat1
+    dlon = lon2 - lon1
+    a = np.sin(dlat / 2) ** 2 + np.cos(lat1) * np.cos(lat2) * np.sin(dlon / 2) ** 2
+    return _EARTH_R_KM * 2 * np.arcsin(np.sqrt(np.clip(a, 0.0, 1.0)))
+
+
+def _corridor_criticality(centroids: pd.DataFrame, k: int = 4) -> pd.DataFrame:
+    """Add two STATIC criticality columns to the corridor centroids table.
+
+    betweenness        : networkx betweenness_centrality over an undirected k-NN
+                         graph (BallTree haversine, k neighbours) of the corridor
+                         centroids. High => the corridor is a topological hub whose
+                         removal most disconnects the corridor network.
+    dist_bottleneck_km : haversine km from each centroid to the NEAREST known
+                         Bengaluru bottleneck (config.KNOWN_CHOKEPOINT_COORDS).
+
+    Both are leakage-safe (pure geometry/topology). NaN-guarded with fillna(0.0).
+    """
+    import networkx as nx
+
+    cents = centroids.reset_index(drop=True).copy()
+    n = len(cents)
+    ids = cents["corridor_id"].astype(int).to_numpy()
+
+    # --- betweenness over k-NN haversine graph ---
+    rad = np.deg2rad(cents[["lat", "lon"]].to_numpy())
+    G = nx.Graph()
+    G.add_nodes_from([int(c) for c in ids])
+    if n >= 2:
+        tree = BallTree(rad, metric="haversine")
+        kk = min(k + 1, n)
+        dist, nn = tree.query(rad, k=kk)  # dist in radians
+        for i in range(n):
+            for jpos in range(1, kk):     # skip self (col 0)
+                j = int(nn[i, jpos])
+                if j == i:
+                    continue
+                w = float(dist[i, jpos]) * _EARTH_R_KM  # edge weight = km
+                G.add_edge(int(ids[i]), int(ids[j]), weight=max(w, 1e-6))
+        bc = nx.betweenness_centrality(G, weight="weight", normalized=True)
+    else:
+        bc = {int(c): 0.0 for c in ids}
+    cents["betweenness"] = cents["corridor_id"].astype(int).map(bc).fillna(0.0).astype(float)
+
+    # --- distance to nearest known bottleneck ---
+    if KNOWN_CHOKEPOINT_COORDS:
+        bn = np.array([(la, lo) for _, la, lo in KNOWN_CHOKEPOINT_COORDS], dtype=float)
+        clat = cents["lat"].to_numpy()[:, None]
+        clon = cents["lon"].to_numpy()[:, None]
+        dmat = _haversine_km(clat, clon, bn[:, 0][None, :], bn[:, 1][None, :])
+        cents["dist_bottleneck_km"] = dmat.min(axis=1)
+    else:
+        cents["dist_bottleneck_km"] = 0.0
+    cents["dist_bottleneck_km"] = cents["dist_bottleneck_km"].fillna(0.0).round(4).astype(float)
+    cents["betweenness"] = cents["betweenness"].round(6)
+    return cents
 
 _mem = Memory(PATHS["cache"], verbose=0)
 
@@ -212,6 +275,25 @@ def _shift_day(ts: pd.Series, shifts: tuple, sid: pd.Series) -> pd.Series:
     return out.dt.tz_localize(None).dt.normalize()
 
 
+def _text_cell_aggs(df: pd.DataFrame) -> pd.DataFrame:
+    """Per-event BILINGUAL (English + Kannada-script + Kanglish) concept flags from
+    description+address. Summed per cell downstream so the FORECAST model sees the
+    SAME multilingual free-text signal the severity/clearance models do. Single
+    source of truth for the lexicon = severity._TXT_KEYWORDS (no drift).
+    """
+    from src.severity import _TXT_KEYWORDS, _has_kannada
+
+    desc = df["description"].fillna("").astype(str)
+    low = (desc + " " + df["address"].fillna("").astype(str)).str.lower()
+    out = pd.DataFrame(index=df.index)
+    for concept, kws in _TXT_KEYWORDS.items():           # kw_closure -> n_txt_closure
+        out["n_txt_" + concept[3:]] = low.apply(
+            lambda t, kws=kws: int(any(k in t for k in kws))
+        )
+    out["n_kannada"] = desc.apply(_has_kannada)
+    return out[C.TEXT_PANEL_COLS]                          # fixed contract order
+
+
 def _build_complete_panel(df: pd.DataFrame, names: list[str], cfg) -> pd.DataFrame:
     sid = _shift_id(df["_ts"], cfg.shifts)
     df = df.assign(shift_id=sid.to_numpy())
@@ -221,14 +303,16 @@ def _build_complete_panel(df: pd.DataFrame, names: list[str], cfg) -> pd.DataFra
     df["_is_closure"] = df["requires_road_closure"].astype(bool).astype(int)
     df["_is_high"] = (df["priority"].astype(str) == "High").astype(int)
     df["_is_breakdown"] = (df["event_cause"].astype(str) == "vehicle_breakdown").astype(int)
+    df = pd.concat([df, _text_cell_aggs(df)], axis=1)     # bilingual text flags
 
     g = df.groupby(["corridor_id", "date", "shift_id"], observed=True)
-    agg = g.agg(
+    base = g.agg(
         n_incidents=("id", "size"),
         n_road_closure=("_is_closure", "sum"),
         n_priority_high=("_is_high", "sum"),
         n_breakdown=("_is_breakdown", "sum"),
-    ).reset_index()
+    )
+    agg = base.join(g[C.TEXT_PANEL_COLS].sum()).reset_index()
     # dominant cause per cell
     dom = (
         df.groupby(["corridor_id", "date", "shift_id"], observed=True)["event_cause"]
@@ -246,7 +330,8 @@ def _build_complete_panel(df: pd.DataFrame, names: list[str], cfg) -> pd.DataFra
     ).to_frame(index=False)
     panel = grid.merge(agg, on=["corridor_id", "date", "shift_id"], how="left")
 
-    for col in ["n_incidents", "n_road_closure", "n_priority_high", "n_breakdown"]:
+    for col in ["n_incidents", "n_road_closure", "n_priority_high", "n_breakdown",
+                *C.TEXT_PANEL_COLS]:
         panel[col] = panel[col].fillna(0).astype(int)
     panel["dominant_cause"] = panel["dominant_cause"].fillna("none")
     panel["breakdown_share"] = np.where(
@@ -302,6 +387,9 @@ def _build_panel_cached(dedup_min: int, snap_noncorridor: bool, shifts: tuple,
     names = _named_corridors(df)
     df_named = df[df["corridor"].isin(names)]
     centroids = _centroids(df_named, names)
+    # static criticality: network betweenness + distance-to-nearest-bottleneck
+    centroids = _corridor_criticality(centroids, k=4)
+    C.check_cols(centroids, C.CORRIDORS_COLS, "corridors.csv")
     centroids.to_csv(PATHS["corridors"], index=False)
 
     df = _snap_noncorridor(df, names, centroids, cfg)
@@ -312,6 +400,7 @@ def _build_panel_cached(dedup_min: int, snap_noncorridor: bool, shifts: tuple,
     panel = panel[[
         "corridor_id", "date", "shift_id", "n_incidents", "exposure",
         "n_road_closure", "n_priority_high", "breakdown_share", "dominant_cause",
+        *C.TEXT_PANEL_COLS,
     ]].sort_values(["corridor_id", "date", "shift_id"]).reset_index(drop=True)
 
     panel.attrs["n_corridors"] = len(names)

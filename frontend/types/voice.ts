@@ -47,17 +47,45 @@ export interface UiSnapshot {
 
 export interface ForecastTopItem {
   corridor_id: number
-  corridor_name?: string | null
-  lambda_point?: number
-  lambda_upper?: number
+  corridor_name: string
+  predicted: number
 }
 
+export interface SeverityTopItem {
+  corridor_id: number
+  corridor_name: string
+  severity_index: number
+  share_elevated?: number | null
+}
+
+export interface ClearanceHintItem {
+  corridor_id: number
+  corridor_name: string
+  exp_clearance_min: number
+}
+
+export interface HawkesFlagItem {
+  corridor_id: number
+  corridor_name: string
+  cascade_score: number
+}
+
+export interface VoiceModelCard {
+  picp_0_90?: number | null
+  precision_at_k?: number | null
+  pai?: number | null
+  poisson_dev?: number | null
+  severity_f1?: number | null
+  clearance_mae_min?: number | null
+}
+
+/** Layer B unacked incident row (mirrors backend UnackedIncidentItem). */
 export interface UnackedIncidentRef {
   id: string
-  corridor?: number
+  corridor_id: number
   corridor_name?: string | null
-  type?: string
-  tier?: string
+  tier: string
+  ts: string
 }
 
 /** Layer B — forward-looking ops snapshot (NOT live KPIs; those live in Layer A). */
@@ -67,6 +95,13 @@ export interface VoiceContextRes {
   top_actions: ActionRecommendation[]
   unacked_incidents: UnackedIncidentRef[]
   etag: string
+  severity_top: SeverityTopItem[]
+  clearance_hints: ClearanceHintItem[]
+  hawkes_flags: HawkesFlagItem[]
+  model_card: VoiceModelCard | null
+  diversion_ready: number[]
+  data_as_of: string
+  t: string | null
 }
 
 export type VoiceContextResult =
@@ -85,25 +120,60 @@ export interface VoiceTurnReq {
   ui_snapshot: UiSnapshot
   messages?: VoiceTurnMessage[]
   session_id?: string
+  include_audio?: boolean
 }
 
 /** HITL pending confirmation returned when a mutate intent needs a second turn. */
 export interface NeedsConfirm {
-  type: 'approve_action' | 'ack_incident' | 'action_override' | 'close_corridor'
+  type:
+    | 'approve_action'
+    | 'ack_incident'
+    | 'action_override'
+    | 'close_corridor'
+    | 'draft_advisory'
+    | 'inject_scenario'
+    | 'publish_plan'
+    | 'approve_briefing'
   id: string
   prompt?: string
 }
+
+/** Scenario injection kinds (validated server-side). */
+export type InjectScenarioKind = 'rally' | 'concert' | 'vip' | 'protest'
 
 /** Leaf commands that may appear inside confirm_required.pending (validated server-side). */
 export type VoiceCommandLeaf =
   | { type: 'navigate'; path: string }
   | { type: 'set_drawer'; mode: Exclude<DrawerMode, null>; open: boolean }
   | { type: 'map_fly_to'; corridor_id: number }
+  | { type: 'select_corridor'; corridor_id: number }
   | { type: 'set_frame_hour'; hour: number }
   | { type: 'toggle_layer'; layer: MapLayer }
+  | { type: 'set_playing'; playing: boolean }
+  | { type: 'set_speed'; speed: ReplaySpeed }
   | { type: 'ack_incident'; incident_id: string }
   | { type: 'approve_action'; action_id: string; confirmed?: boolean }
   | { type: 'action_override'; action_id: string; reason: string; confirmed?: boolean }
+  | { type: 'set_date'; date: string }
+  | { type: 'set_shift'; shift: 1 | 2 | 3 }
+  | { type: 'restart_replay' }
+  | { type: 'seek_replay_t'; t: string }
+  | { type: 'select_incident'; incident_id: string }
+  | { type: 'set_layer'; layer: MapLayer; visible: boolean }
+  | { type: 'close_corridor'; corridor_id: number; confirmed?: boolean }
+  | { type: 'draft_advisory'; corridor_id: number; confirmed?: boolean }
+  | {
+      type: 'inject_scenario'
+      kind: InjectScenarioKind
+      corridor_id?: number
+      confirmed?: boolean
+    }
+  | { type: 'publish_plan'; confirmed?: boolean }
+  | { type: 'generate_bandobast' }
+  | { type: 'draft_order'; corridor_id?: number }
+  | { type: 'approve_briefing'; confirmed?: boolean }
+  | { type: 'triage_incident'; incident_id: string }
+  | { type: 'vision_verify'; incident_id: string }
 
 export type VoiceCommand =
   | VoiceCommandLeaf
@@ -121,4 +191,7 @@ export interface VoiceTurnRes {
   session_id: string
   mode: string
   grounded: boolean
+  audio_b64?: string
+  audio_mime?: string
+  data_as_of?: string
 }

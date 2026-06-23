@@ -3,17 +3,15 @@ from __future__ import annotations
 
 import base64
 import io
-import logging
 from typing import Any
-
-import httpx
 
 from backend.settings import settings
 from backend.voice.audio_convert import to_wav_16k_mono
+from backend.voice.lang import normalize_for_intent
+from backend.voice.sarvam_http import SarvamSttError, post_multipart
 
-log = logging.getLogger("prahari.voice.stt")
-
-SARVAM_STT_URL = f"{settings.sarvam_base_url.rstrip('/')}/speech-to-text"
+# Re-export for backward compatibility.
+__all__ = ["SarvamSttError", "transcribe"]
 
 # Map browser MIME types to Sarvam input_audio_codec values.
 _MIME_TO_CODEC: dict[str, str] = {
@@ -28,10 +26,6 @@ _MIME_TO_CODEC: dict[str, str] = {
     "audio/flac": "flac",
     "audio/opus": "opus",
 }
-
-
-class SarvamSttError(RuntimeError):
-    """User-facing STT failure with a short message."""
 
 
 def _guess_codec(mime: str | None, filename: str | None) -> str | None:
@@ -55,24 +49,6 @@ def _pick_mode(language: str, mode: str) -> str:
     return "transcribe"
 
 
-def _parse_sarvam_error(resp: httpx.Response) -> str:
-    try:
-        body = resp.json()
-        err = body.get("error") or {}
-        msg = err.get("message") or body.get("detail")
-        if msg:
-            return str(msg)
-    except Exception:  # noqa: BLE001
-        pass
-    if resp.status_code == 400:
-        return "Sarvam could not read the audio — speak clearly and try again"
-    if resp.status_code == 403:
-        return "Sarvam API key rejected — check PRAHARI_SARVAM_API_KEY"
-    if resp.status_code == 429:
-        return "Sarvam quota exceeded — try again shortly"
-    return f"Sarvam STT failed ({resp.status_code})"
-
-
 def transcribe(
     audio_b64: str,
     *,
@@ -82,9 +58,6 @@ def transcribe(
     filename: str | None = "recording.webm",
 ) -> dict[str, Any]:
     """Transcribe base64 audio via Sarvam Saaras v3. Raises on HTTP/API errors."""
-    if not settings.sarvam_api_key:
-        raise SarvamSttError("Sarvam API key not configured")
-
     try:
         raw = base64.b64decode(audio_b64, validate=True)
     except Exception as exc:  # noqa: BLE001
@@ -107,15 +80,13 @@ def transcribe(
     if codec:
         data["input_audio_codec"] = codec
 
-    headers = {"api-subscription-key": settings.sarvam_api_key}
-
-    with httpx.Client(timeout=60.0) as client:
-        resp = client.post(SARVAM_STT_URL, headers=headers, data=data, files=files)
-        if resp.status_code >= 400:
-            detail = _parse_sarvam_error(resp)
-            log.warning("Sarvam STT error %s: %s", resp.status_code, detail)
-            raise SarvamSttError(detail)
-        body = resp.json()
+    body = post_multipart(
+        "speech-to-text",
+        data=data,
+        files=files,
+        error_cls=SarvamSttError,
+        kind="stt",
+    )
 
     transcript = str(body.get("transcript") or "").strip()
     if not transcript:
@@ -128,10 +99,35 @@ def transcribe(
     if confidence is None:
         confidence = 0.85
 
+    intent_text = _extract_intent_text(body, transcript, lang_out)
+    if not intent_text:
+        intent_text = normalize_for_intent(transcript, str(lang_out))
+
     return {
         "transcript": transcript,
+        "intent_text": intent_text,
         "confidence": float(confidence),
         "language": str(lang_out),
         "request_id": body.get("request_id"),
         "mode": "sarvam",
     }
+
+
+def _extract_intent_text(body: dict[str, Any], transcript: str, lang: str) -> str:
+    """Prefer Saaras translate/transliteration fields when present."""
+    for key in (
+        "translated_transcript",
+        "translation",
+        "transcript_en",
+        "english_transcript",
+        "transliteration",
+    ):
+        val = body.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    # Saaras translate mode may return English in the primary transcript field.
+    if str(body.get("mode") or "").lower() == "translate":
+        prefix = (lang or "").lower().split("-")[0]
+        if prefix in ("kn", "hi") and transcript:
+            return transcript
+    return ""

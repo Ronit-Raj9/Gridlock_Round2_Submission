@@ -48,13 +48,12 @@ export default function BandobastPage() {
 
   const genMut = useMutation({
     mutationFn: () =>
-      api.bandobast({
+      api.generateBandobast({
         event_type: eventType,
-        venue_corridor: selected.corridor_id,
+        corridor_id: selected.corridor_id,
         expected_crowd: crowd,
         date,
         shift: planShift,
-        venue: selected.label,
       }),
     onSuccess: (res) => {
       setPlan(res)

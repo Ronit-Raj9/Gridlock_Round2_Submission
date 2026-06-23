@@ -1,9 +1,9 @@
 {
-  "coverage_pct": 90.4647983595352,
-  "expected_coverage_pct": 76.14427191144219,
-  "gini": 0.24230485545181413,
-  "exp_resp_min": 8.165805122768623,
-  "q": 0.17761312829815082,
+  "coverage_pct": 92.08929646612015,
+  "expected_coverage_pct": 84.84532017954555,
+  "gini": 0.23923763540521548,
+  "exp_resp_min": 6.627501336935583,
+  "q": 0.07866252175397698,
   "p": 8,
   "vuln": [
     0,
@@ -12,44 +12,130 @@
   ],
   "slack_total": 0.0,
   "vs_baselines": {
-    "random": 65.74248120300753,
-    "volume": 74.16267942583733,
-    "mclp": 92.37012987012987,
-    "no_action": 48.89354066985646
+    "random": 65.71256542077718,
+    "volume": 80.38071418646659,
+    "mclp": 92.08929646612015,
+    "no_action": 48.070955490713736
   },
   "sim_table": {
     "optimized": {
-      "coverage_pct": 90.4647983595352,
-      "exp_resp_min": 8.165805122768623,
-      "d_coverage_pct_vs_base": 41.57125768967873,
-      "d_exp_resp_min_vs_base": -3.1690944434148385
+      "coverage_pct": 92.08929646612015,
+      "exp_resp_min": 6.627501336935583,
+      "d_coverage_pct_vs_base": 44.01834097540641,
+      "d_exp_resp_min_vs_base": -4.1846294776891435
     },
     "random": {
-      "coverage_pct": 65.74248120300753,
-      "exp_resp_min": 10.025140697926279,
-      "d_coverage_pct_vs_base": 16.848940533151065,
-      "d_exp_resp_min_vs_base": -1.3097588682571821
+      "coverage_pct": 65.71256542077718,
+      "exp_resp_min": 8.920601493341241,
+      "d_coverage_pct_vs_base": 17.641609930063446,
+      "d_exp_resp_min_vs_base": -1.8915293212834854
     },
     "volume": {
-      "coverage_pct": 74.16267942583733,
-      "exp_resp_min": 8.649906455349223,
-      "d_coverage_pct_vs_base": 25.269138755980862,
-      "d_exp_resp_min_vs_base": -2.684993110834238
+      "coverage_pct": 80.38071418646659,
+      "exp_resp_min": 6.563081709012635,
+      "d_coverage_pct_vs_base": 32.309758695752855,
+      "d_exp_resp_min_vs_base": -4.249049105612092
     },
     "mclp": {
-      "coverage_pct": 92.37012987012987,
-      "exp_resp_min": 7.890781252738717,
-      "d_coverage_pct_vs_base": 43.47658920027341,
-      "d_exp_resp_min_vs_base": -3.4441183134447444
+      "coverage_pct": 92.08929646612015,
+      "exp_resp_min": 6.627501336935583,
+      "d_coverage_pct_vs_base": 44.01834097540641,
+      "d_exp_resp_min_vs_base": -4.1846294776891435
     },
     "no_action": {
-      "coverage_pct": 48.89354066985646,
-      "exp_resp_min": 11.334899566183461,
+      "coverage_pct": 48.070955490713736,
+      "exp_resp_min": 10.812130814624727,
       "d_coverage_pct_vs_base": 0.0,
       "d_exp_resp_min_vs_base": 0.0
+    },
+    "mexclp": {
+      "coverage_pct": 90.25056736603214,
+      "exp_resp_min": 7.028015867245475,
+      "d_coverage_pct_vs_base": 42.17961187531841,
+      "d_exp_resp_min_vs_base": -3.7841149473792512
+    }
+  },
+  "headline_method": "mclp",
+  "or_robustness": {
+    "headline_method": "mclp",
+    "headline_switched": true,
+    "mexclp_dominated_by": [
+      "mclp"
+    ],
+    "before": {
+      "method": "mexclp",
+      "coverage_pct": 90.25056736603214,
+      "exp_resp_min": 7.028015867245475
+    },
+    "after": {
+      "method": "mclp",
+      "coverage_pct": 92.08929646612015,
+      "exp_resp_min": 6.627501336935583
+    },
+    "candidate_scores": {
+      "mexclp": {
+        "coverage_pct": 90.25056736603214,
+        "exp_resp_min": 7.028015867245475
+      },
+      "random": {
+        "coverage_pct": 65.71256542077718,
+        "exp_resp_min": 8.920601493341241
+      },
+      "volume": {
+        "coverage_pct": 80.38071418646659,
+        "exp_resp_min": 6.563081709012635
+      },
+      "mclp": {
+        "coverage_pct": 92.08929646612015,
+        "exp_resp_min": 6.627501336935583
+      },
+      "no_action": {
+        "coverage_pct": 48.070955490713736,
+        "exp_resp_min": 10.812130814624727
+      }
+    },
+    "severity_fusion": {
+      "applied": true,
+      "severity_weight": 0.5,
+      "sev_index_min": 0.218,
+      "sev_index_max": 0.6081,
+      "mult_min": 1.0,
+      "mult_max": 1.5
+    },
+    "severity_shift": {
+      "applied": true,
+      "top_p_by_count": [
+        2,
+        3,
+        5,
+        9,
+        10,
+        12,
+        15,
+        18
+      ],
+      "top_p_by_severity": [
+        2,
+        3,
+        7,
+        9,
+        10,
+        12,
+        13,
+        18
+      ],
+      "promoted_by_severity": [
+        7,
+        13
+      ],
+      "demoted_by_severity": [
+        5,
+        15
+      ]
     }
   },
   "mode": "per_cell",
+  "cells_switched_to_baseline": 446,
   "service_note": {
     "mean_service_hr": 2.4195745190737403,
     "n_observed": 3135,
@@ -57,6 +143,9 @@
     "horizon_hr": 3.0,
     "empirical_onscene_hr": 0.852370715293059,
     "method": "weibull_aft_rmst",
-    "note": "WeibullAFTFitter restricted mean (RMST<=3.0h) over 2454 on-scene clearances; rho=0.67; empirical on-scene mean=0.85h; 62% never-closed -> SENSITIVITY: unbounded AFT mean ill-defined under censoring, RMST used."
+    "note": "WeibullAFTFitter restricted mean (RMST<=3.0h) over 2454 on-scene clearances; rho=0.67; empirical on-scene mean=0.85h; 62% never-closed -> SENSITIVITY: unbounded AFT mean ill-defined under censoring, RMST used.",
+    "mean_service_hr_clearance": 1.1076190476190475,
+    "service_source": "clearance_corridor.exp_clearance_min",
+    "service_note_fusion": "per-corridor data-driven service time (learned clearance regression); replaces single AFT RMST for the offered load."
   }
 }

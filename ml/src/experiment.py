@@ -178,7 +178,9 @@ def run_experiment(cfg: Cfg) -> dict:
     -> metric_fn -> append to experiments.jsonl. Returns the scorecard.
     """
     panel = build_panel(cfg)
-    X, y, exposure, meta = build_features(panel, cfg)
+    # persist=False: ablation/sweep use reduced group sets -> must NOT overwrite the
+    # canonical features.parquet (kept consistent with the shipped model.pkl).
+    X, y, exposure, meta = build_features(panel, cfg, persist=False)
     scores = walk_forward(X, y, exposure, meta, cfg)
     _log_jsonl(PATHS["experiments"], {**asdict(cfg), **scores})
     return scores
@@ -205,7 +207,7 @@ def sweep(cfg: Cfg, n_trials: int = 20):
     except Exception:
         return None
     panel = build_panel(cfg)
-    X, y, exposure, meta = build_features(panel, cfg)
+    X, y, exposure, meta = build_features(panel, cfg, persist=False)
     splits = make_splits(meta["date"].to_numpy(), cfg)
 
     def objective(trial):

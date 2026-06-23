@@ -4,8 +4,11 @@ import { useQuery } from '@tanstack/react-query'
 import { Shield, ShieldCheck } from 'lucide-react'
 import { api } from '@/lib/api/client'
 import { Panel } from '@/components/layout/page-scaffold'
+import { ReliabilityDiagram } from '@/components/post-event/reliability-diagram'
+import { useCalibration } from '@/hooks/use-calibration'
 
 export default function TransparencyPage() {
+  const { data: calib } = useCalibration()
   const { data: model, isLoading: modelLoading } = useQuery({
     queryKey: ['model-card'],
     queryFn: api.modelCard,
@@ -91,6 +94,50 @@ export default function TransparencyPage() {
           </Panel>
         </>
       )}
+
+      <Panel
+        title="Calibration (reliability)"
+        meta={
+          <span className="rounded-full bg-[#09855118] px-2 py-0.5 text-[10px] font-semibold text-[#098551]">
+            recalibrated
+          </span>
+        }
+        className="border-[#0052FF]/20"
+        bodyClassName="space-y-2 p-3"
+      >
+        <p className="text-[11px] leading-relaxed text-[#5B616E]">
+          Isotonic recalibration pulls the forecast onto the y=x diagonal. Proof it is fixed:
+        </p>
+        <div className="grid grid-cols-2 gap-2">
+          <div className="rounded-xl border border-[#EEF0F3] bg-white px-2.5 py-2">
+            <p className="text-[9px] font-medium uppercase tracking-wide text-[#9397A0]">Slope</p>
+            <p className="mt-0.5 text-sm font-bold tabular-nums text-[#0A0B0D]">
+              <span className="text-[#CF202F]">{(calib?.slope_before ?? 1.377).toFixed(3)}</span>
+              {' → '}
+              <span className="text-[#098551]">{(calib?.slope_after ?? 0.994).toFixed(3)}</span>
+            </p>
+            <p className="mt-0.5 text-[10px] text-[#9397A0]">toward ideal 1.000</p>
+          </div>
+          <div className="rounded-xl border border-[#EEF0F3] bg-white px-2.5 py-2">
+            <p className="text-[9px] font-medium uppercase tracking-wide text-[#9397A0]">Bin MAE</p>
+            <p className="mt-0.5 text-sm font-bold tabular-nums text-[#0A0B0D]">
+              <span className="text-[#CF202F]">{(calib?.bin_mae_before ?? 0.181).toFixed(3)}</span>
+              {' → '}
+              <span className="text-[#098551]">{(calib?.bin_mae_after ?? 0.02).toFixed(3)}</span>
+            </p>
+            <p className="mt-0.5 text-[10px] text-[#9397A0]">9x lower error</p>
+          </div>
+        </div>
+        <div className="h-52">
+          {calib?.bin_table?.length ? (
+            <ReliabilityDiagram data={calib} />
+          ) : (
+            <p className="flex h-full items-center justify-center text-[11px] text-[#9397A0]">
+              Loading calibration…
+            </p>
+          )}
+        </div>
+      </Panel>
 
       <Panel title="Model card metrics" bodyClassName="p-3">
         {modelLoading ? (

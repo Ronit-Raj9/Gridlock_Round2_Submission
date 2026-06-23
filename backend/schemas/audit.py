@@ -26,7 +26,13 @@ class AuditRes(BaseModel):
 class DeploymentReq(BaseModel):
     date: str | None = None
     shift: ShiftId = ShiftId.S1
-    placement: dict[str, int] = Field(..., description="corridor_id -> units to publish.")
+    placement: dict[str, int] | None = Field(
+        default=None,
+        description="corridor_id -> units to publish; omitted -> derive from optimize/shift-plan.",
+    )
+    p: int | None = Field(default=None, ge=1, le=200, description="Budget when deriving placement.")
+    tau: float | None = Field(default=None, gt=0, le=60, description="Coverage radius when deriving.")
+    robust: bool = Field(default=True, description="Use lambda_upper when deriving placement.")
     note: str | None = None
 
 

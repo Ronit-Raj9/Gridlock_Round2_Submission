@@ -1,8 +1,12 @@
 """F38 — Nightly retrain / drift check stub.
 
 Loads features, runs a subsampled walk-forward score, compares to ``metrics.json``,
-and returns a drift report. Does **not** refit or overwrite production artifacts
-(contest stub — drift-gated retrain hook only).
+and returns a drift report. By default does **not** refit or overwrite production
+artifacts (contest-safe).
+
+When ``PRAHARI_REFRESH_ARTIFACTS=1`` (or ``refresh=True``) and drift exceeds the
+retrain threshold, calls ``run_all.refresh_pipeline`` + ``artifacts.reload_all``
+so a scheduler can keep Layer B data current without restarting the backend.
 """
 from __future__ import annotations
 
@@ -21,6 +25,12 @@ from src.experiment import walk_forward
 
 _DRIFT_THRESHOLD = 0.15
 _RETRAIN_THRESHOLD = 0.22
+
+
+def _refresh_enabled(explicit: bool | None) -> bool:
+    if explicit is not None:
+        return explicit
+    return os.environ.get("PRAHARI_REFRESH_ARTIFACTS", "").lower() in ("1", "true", "yes")
 
 
 def _load_baseline_metrics() -> dict:
@@ -70,12 +80,42 @@ def _feature_drift_score(X: pd.DataFrame, meta: pd.DataFrame) -> float:
     return _psi_proxy(X.loc[recent_mask, col], X.loc[~recent_mask, col])
 
 
-def retrain_check(cfg: Cfg | None = None) -> dict:
+def _maybe_refresh_artifacts(
+    cfg: Cfg,
+    *,
+    refresh: bool | None,
+    ctx=None,
+    settings=None,
+) -> dict | None:
+    """Run refresh_pipeline + reload_all when enabled; no-op otherwise."""
+    if not _refresh_enabled(refresh):
+        return None
+    try:
+        from ml.run_all import refresh_pipeline
+
+        refresh_pipeline(cfg)
+        if ctx is not None and settings is not None:
+            from backend.data.artifacts import reload_all
+
+            return reload_all(ctx, settings)
+        return {"status": "refreshed", "reload": "skipped (no ctx)"}
+    except Exception as exc:  # noqa: BLE001
+        return {"status": "failed", "error": str(exc)}
+
+
+def retrain_check(
+    cfg: Cfg | None = None,
+    *,
+    refresh: bool | None = None,
+    ctx=None,
+    settings=None,
+) -> dict:
     """Compare fresh walk-forward metrics to stored ``metrics.json``.
 
     Returns
     -------
     dict with ``drift_score``, ``should_retrain``, ``metrics_delta``, plus diagnostics.
+    When ``should_retrain`` and refresh is enabled, includes ``artifact_refresh``.
     """
     cfg = cfg or Cfg()
     baseline = _load_baseline_metrics()
@@ -89,9 +129,8 @@ def retrain_check(cfg: Cfg | None = None) -> dict:
     try:
         if not os.path.isfile(PATHS["features"]):
             panel = build_panel(cfg)
-            X, y, exposure, meta = build_features(panel, cfg)
+            X, y, exposure, meta = build_features(panel, cfg, persist=False)
         else:
-            # Fast path: rebuild from panel cache if features parquet stale/missing groups
             panel = build_panel(cfg)
             X, y, exposure, meta = build_features(panel, cfg)
 
@@ -124,10 +163,7 @@ def retrain_check(cfg: Cfg | None = None) -> dict:
         new = current.get(key)
         if old is None or new is None or not np.isfinite(new):
             continue
-        if key == "precision_at_k":
-            metrics_delta[key] = round(float(new - old), 4)
-        else:
-            metrics_delta[key] = round(float(new - old), 4)
+        metrics_delta[key] = round(float(new - old), 4)
 
     rel_dev = 0.0
     if stored.get("poisson_dev") and np.isfinite(current.get("poisson_dev", np.nan)):
@@ -150,7 +186,7 @@ def retrain_check(cfg: Cfg | None = None) -> dict:
         or (rel_dev >= _DRIFT_THRESHOLD and current.get("poisson_dev", 0) > stored.get("poisson_dev", 0))
     )
 
-    return {
+    out = {
         "drift_score": drift_score,
         "should_retrain": should_retrain,
         "metrics_delta": metrics_delta,
@@ -161,3 +197,10 @@ def retrain_check(cfg: Cfg | None = None) -> dict:
         "status": status,
         "threshold": _RETRAIN_THRESHOLD,
     }
+
+    if should_retrain:
+        refresh_result = _maybe_refresh_artifacts(cfg, refresh=refresh, ctx=ctx, settings=settings)
+        if refresh_result is not None:
+            out["artifact_refresh"] = refresh_result
+
+    return out

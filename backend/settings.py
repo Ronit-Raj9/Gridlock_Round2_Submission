@@ -78,7 +78,7 @@ class Settings(BaseSettings):
     google_api_key: str | None = None                 # direct Gemini (no proxy)
 
     # ----- Sarvam (Saaras STT + Bulbul TTS) -----
-    sarvam_api_key: str | None = None
+    sarvam_api_key: str | None = None  # PRAHARI_SARVAM_API_KEY; falls back to SARVAM_API_KEY
     sarvam_base_url: str = "https://api.sarvam.ai"
     sarvam_stt_model: str = "saaras:v3"
     sarvam_tts_model: str = "bulbul:v3"
@@ -117,6 +117,7 @@ class Settings(BaseSettings):
     # ----- readiness: flag ON *and* the needed key/url present -----
     @property
     def voice_ready(self) -> bool:
+        """True when voice is enabled and a Sarvam key is present (PRAHARI_SARVAM_API_KEY or SARVAM_API_KEY)."""
         return bool(self.enable_voice and self.sarvam_api_key)
 
     @property
@@ -124,9 +125,13 @@ class Settings(BaseSettings):
         if not self.enable_llm:
             return False
         provider = (self.llm_provider or "openai").lower()
-        if provider == "openai" and self.openai_api_key:
-            return True
-        return bool(self.anthropic_api_key or self.google_api_key)
+        if provider == "openai":
+            return bool(self.openai_api_key)
+        if provider == "anthropic":
+            return bool(self.anthropic_api_key)
+        if provider in ("google", "gemini"):
+            return bool(self.google_api_key)
+        return False
 
     @property
     def db_ready(self) -> bool:

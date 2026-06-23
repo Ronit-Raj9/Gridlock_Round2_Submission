@@ -72,6 +72,11 @@ export default function CorridorPage({ params }: { params: Promise<{ id: string 
     queryFn: () => api.clearance(corridorId, date, shift),
   })
 
+  const { data: severityEvents } = useQuery({
+    queryKey: ['severity-events', corridorId],
+    queryFn: () => api.severityEvents(corridorId),
+  })
+
   const corridor = corridors.find((c) => c.id === corridorId)
   const row = forecast.find((f) => f.corridor_id === corridorId)
   const lambdaUpper = detail?.lambda_upper ?? row?.lambda_upper ?? 0
@@ -79,6 +84,8 @@ export default function CorridorPage({ params }: { params: Promise<{ id: string 
   const confidence = row?.conf ?? 0.9
   const band = bandDataFromCurve(detail?.forecast_curve)
   const incidents = detail?.recent_incidents ?? []
+  const sevEvent =
+    severityEvents?.events?.find((e) => e.corridor_id === corridorId) ?? severityEvents?.events?.[0]
 
   if (isLoading) {
     return (
@@ -167,12 +174,50 @@ export default function CorridorPage({ params }: { params: Promise<{ id: string 
                 <span className="font-medium text-[#0A0B0D]">Drivers:</span> {detail.drivers.join(' · ')}
               </p>
             ) : null}
+
+            {sevEvent && (
+              <div className="mt-3 border-t border-[#EEF0F3] pt-2.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-medium text-[#0A0B0D]">Severity drivers</span>
+                  <span className="rounded-full bg-[#FFF0F0] px-2 py-0.5 text-[10px] font-bold capitalize text-[#CF202F]">
+                    {sevEvent.pred_label}
+                  </span>
+                  <span className="font-mono text-[10px] tabular-nums text-[#9397A0]">
+                    P(critical) {(sevEvent.proba_critical * 100).toFixed(0)}%
+                  </span>
+                </div>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {sevEvent.top_drivers.map((d) => (
+                    <span
+                      key={d}
+                      className="rounded-full bg-[#EBF1FF] px-2 py-0.5 text-[10px] font-medium text-[#0052FF]"
+                    >
+                      {d}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {clearance && (
+              <p className="mt-3 border-t border-[#EEF0F3] pt-2.5 text-[11px] leading-relaxed text-[#5B616E]">
+                <span className="font-medium text-[#0A0B0D]">Expected clearance:</span>{' '}
+                <span className="font-mono tabular-nums text-[#0A0B0D]">
+                  {clearance.predicted_clearance_min.toFixed(0)} min
+                </span>
+                {clearance.cause_group ? ` · ${clearance.cause_group}` : ''}
+                {clearance.proposal ? ' · proposal (no historical match)' : ''}
+                {clearance.basis ? (
+                  <span className="block text-[10px] text-[#9397A0]">{clearance.basis}</span>
+                ) : null}
+              </p>
+            )}
           </Panel>
 
           <Panel title="Forecast band" bodyClassName="px-3 pb-3">
             <div className="h-40 lg:h-44">
               {band.length > 0 ? (
-                <ResponsiveContainer width="100%" height="100%">
+                <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
                   <AreaChart data={band}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#EEF0F3" />
                     <XAxis dataKey="hour" tick={{ fontSize: 10 }} />
@@ -183,7 +228,7 @@ export default function CorridorPage({ params }: { params: Promise<{ id: string 
                   </AreaChart>
                 </ResponsiveContainer>
               ) : detail?.history?.length ? (
-                <ResponsiveContainer width="100%" height="100%">
+                <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
                   <AreaChart data={detail.history.map((v, i) => ({ i, v }))}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#EEF0F3" />
                     <XAxis dataKey="i" tick={{ fontSize: 10 }} />

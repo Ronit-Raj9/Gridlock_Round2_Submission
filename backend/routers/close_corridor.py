@@ -10,7 +10,7 @@ from backend.data.artifacts import AppCtx
 from backend.data.cache import cache_key
 from backend.schemas.close_corridor import CloseCorridorReq, CloseCorridorRes
 from backend.services.optimize_svc import demand_for
-from backend.util import BadRequest, resolve_date, shift_to_internal
+from backend.util import BadRequest, resolve_date, shift_to_api, shift_to_internal
 
 router = APIRouter()
 
@@ -62,4 +62,5 @@ async def close_corridor(req: CloseCorridorReq, ctx: AppCtx = Depends(get_ctx)) 
     out = await run_in_threadpool(
         _close, ctx, date, s_int, int(req.corridor), p, bool(req.robust),
     )
+    out["shift"] = shift_to_api(out["shift"])
     return CloseCorridorRes(**out)

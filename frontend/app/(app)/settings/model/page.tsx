@@ -58,6 +58,9 @@ export default function ModelSettingsPage() {
     string,
     number
   >
+  const blendW = (metrics.blend_w ?? {}) as { selected?: number; candidates_poisson_dev?: unknown }
+  const blendSelected = typeof blendW.selected === 'number' ? blendW.selected : 0.6
+  const blendCandidates = blendW.candidates_poisson_dev as Record<string, number> | undefined
 
   return (
     <div className="flex flex-col gap-2">
@@ -83,6 +86,24 @@ export default function ModelSettingsPage() {
             />
             <MetricCard label="Corridors" value={(metrics.n_corridors as number) ?? 21} />
           </div>
+
+          <Panel title="Blend weight (model vs baseline)" bodyClassName="space-y-1.5 p-3">
+            <p className="text-[11px] leading-relaxed text-[#5B616E]">
+              Final forecast blends the model with the seasonal baseline at{' '}
+              <span className="font-semibold tabular-nums text-[#0A0B0D]">w = {blendSelected.toFixed(2)}</span>{' '}
+              on the model. Weight selected by sweeping candidates and picking lowest Poisson deviance.
+            </p>
+            {blendCandidates && Object.keys(blendCandidates).length > 0 && (
+              <ul className="space-y-1 text-[11px] text-[#5B616E]">
+                {Object.entries(blendCandidates).map(([w, dev]) => (
+                  <li key={w} className={w === String(blendSelected) ? 'font-semibold text-[#0052FF]' : undefined}>
+                    • w={w}: poisson_dev {typeof dev === 'number' ? dev.toFixed(3) : String(dev)}
+                    {w === String(blendSelected) ? ' ← selected' : ''}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
 
           {Object.keys(baselines).length > 0 && (
             <Panel title="Forecast vs baselines" bodyClassName="p-3">

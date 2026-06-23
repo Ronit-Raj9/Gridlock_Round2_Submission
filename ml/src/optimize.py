@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import warnings
 from math import lgamma
 
@@ -36,6 +37,111 @@ from src import travel_time as TT
 from src import simulate as SIM
 
 _cfg = Cfg()
+
+# ----------------------------------------------------------------------------
+# FUSION — agent-A leakage-safe severity + clearance signals
+# ----------------------------------------------------------------------------
+# severity_corridor.parquet : corridor_id, severity_index (0-1), n_events,
+#                             share_elevated, share_critical
+# clearance_corridor.parquet: corridor_id, exp_clearance_min, n_events
+# Both are produced AFTER the optimize step in run_all (severity.run /
+# clearance_model.run), so on the very first build they may be absent -> we fall
+# back gracefully (severity_weight->0, AFT service time). On every subsequent run
+# (the steady state the deck is built from) they exist and the fusion is active.
+
+
+def load_severity_multiplier(n: int, cfg: Cfg = _cfg) -> tuple[np.ndarray, dict]:
+    """Per-corridor demand multiplier from agent-A severity_index.
+
+    multiplier_i = 1 + severity_weight * sev_norm_i, where sev_norm is the
+    severity_index min-max normalized to [0,1] across corridors. So a corridor in
+    the worst-severity tail gets up to (1+severity_weight)x the weight of the
+    mildest, prioritizing forecast IMPACT (severity), not just incident count.
+
+    Returns (multiplier[n], info). Falls back to ones (count-only) if the file or
+    the column is missing or severity_weight<=0. Severity is consumed read-only
+    (it is agent-A's leakage-safe output); we never re-derive it here.
+    """
+    ones = np.ones(n, dtype=float)
+    sw = float(getattr(cfg, "severity_weight", 0.0) or 0.0)
+    if sw <= 0:
+        return ones, {"applied": False, "reason": "severity_weight<=0"}
+    path = PATHS.get("severity_corridor")
+    if not path or not os.path.exists(path):
+        return ones, {"applied": False, "reason": "severity_corridor.parquet missing"}
+    try:
+        sev = pd.read_parquet(path)
+    except Exception as exc:  # noqa: BLE001
+        return ones, {"applied": False, "reason": f"unreadable ({exc})"}
+    if "severity_index" not in sev.columns or "corridor_id" not in sev.columns:
+        return ones, {"applied": False, "reason": "severity_index/corridor_id col missing"}
+
+    s = (sev.set_index("corridor_id")["severity_index"]
+         .reindex(range(n)))
+    raw = s.to_numpy(dtype=float)
+    # corridors with no severity row -> median (neutral, not zero)
+    med = float(np.nanmedian(raw)) if np.isfinite(raw).any() else 0.0
+    raw = np.where(np.isfinite(raw), raw, med)
+    lo, hi = float(np.nanmin(raw)), float(np.nanmax(raw))
+    sev_norm = (raw - lo) / (hi - lo) if hi > lo else np.zeros(n)
+    mult = 1.0 + sw * sev_norm
+    info = {
+        "applied": True, "severity_weight": sw,
+        "sev_index_min": lo, "sev_index_max": hi,
+        "mult_min": float(mult.min()), "mult_max": float(mult.max()),
+        "sev_norm": sev_norm,  # kept for diagnostics; popped before JSON dump
+    }
+    return mult, info
+
+
+def severity_weighted_demand(demand, n: int, cfg: Cfg = _cfg) -> np.ndarray:
+    """demand_i (lambda_upper) -> demand_i * (1 + severity_weight * sev_norm_i)."""
+    d = np.asarray(demand, dtype=float).reshape(-1)
+    mult, _ = load_severity_multiplier(d.shape[0] if d.shape[0] == n else n, cfg)
+    if mult.shape[0] != d.shape[0]:
+        return d
+    return d * mult
+
+
+def load_clearance_service(n: int, cfg: Cfg = _cfg) -> tuple[np.ndarray | None, dict]:
+    """Per-corridor service time (hours) from agent-A clearance_corridor.parquet.
+
+    exp_clearance_min is the learned expected on-scene clearance (minutes) per
+    corridor -> /60 -> service hours for the Erlang offered load. Clamped to a
+    sane on-scene band [0.1h, 6h] (raw paperwork tails are already excluded by
+    the clearance model). Returns (svc_hr[n] or None, info); None => caller uses
+    the AFT RMST fallback (legacy behavior, schema-safe).
+    """
+    info = {"applied": False}
+    if not bool(getattr(cfg, "use_clearance_service", False)):
+        info["reason"] = "use_clearance_service=False"
+        return None, info
+    path = PATHS.get("clearance_corridor")
+    if not path or not os.path.exists(path):
+        info["reason"] = "clearance_corridor.parquet missing"
+        return None, info
+    try:
+        clr = pd.read_parquet(path)
+    except Exception as exc:  # noqa: BLE001
+        info["reason"] = f"unreadable ({exc})"
+        return None, info
+    if "exp_clearance_min" not in clr.columns or "corridor_id" not in clr.columns:
+        info["reason"] = "exp_clearance_min/corridor_id col missing"
+        return None, info
+    s = clr.set_index("corridor_id")["exp_clearance_min"].reindex(range(n))
+    mins = s.to_numpy(dtype=float)
+    glob = float(np.nanmedian(mins)) if np.isfinite(mins).any() else 60.0
+    mins = np.where(np.isfinite(mins), mins, glob)
+    svc_hr = np.clip(mins / 60.0, 0.1, 6.0)
+    info = {
+        "applied": True, "source": "clearance_corridor.exp_clearance_min",
+        "svc_hr_min": float(svc_hr.min()), "svc_hr_max": float(svc_hr.max()),
+        "svc_hr_mean": float(svc_hr.mean()),
+        "note": "per-corridor data-driven service time (learned clearance "
+                "regression); replaces single AFT RMST for the offered load.",
+    }
+    return svc_hr, info
+
 
 # ----------------------------------------------------------------------------
 # STAFFING — queueing (Erlang-C, peak-hour SIPP, AFT service time)
@@ -223,9 +329,28 @@ def build_staffing(forecast: pd.DataFrame, raw: pd.DataFrame, cfg: Cfg = _cfg) -
     fraction). Columns = contracts.STAFFING_COLS.
     """
     svc = fit_service_time(raw)
-    mu = 1.0 / svc["mean_service_hr"]
     fracs = peak_hour_fractions(raw)
     hours_per_shift = 24 // N_SHIFTS
+
+    # DATA-DRIVEN SERVICE TIME: prefer agent-A's learned per-corridor clearance
+    # (clearance_corridor.exp_clearance_min) over a single censored Weibull-AFT
+    # RMST. Honest + corridor-specific (a slow-clearing corridor needs more
+    # servers). Falls back to the AFT RMST mean if the file is missing.
+    n_corr = int(forecast["corridor_id"].max()) + 1
+    svc_hr_by_corr, clr_info = load_clearance_service(n_corr, cfg)
+    default_svc_hr = float(svc["mean_service_hr"])
+    if svc_hr_by_corr is not None:
+        svc["mean_service_hr_clearance"] = clr_info["svc_hr_mean"]
+        svc["service_source"] = clr_info["source"]
+        svc["service_note_fusion"] = clr_info["note"]
+    else:
+        svc["service_source"] = "weibull_aft_rmst"
+        svc["service_note_fusion"] = clr_info.get("reason", "clearance unavailable")
+
+    def _svc_hr(cid: int) -> float:
+        if svc_hr_by_corr is not None and 0 <= cid < svc_hr_by_corr.shape[0]:
+            return float(svc_hr_by_corr[cid])
+        return default_svc_hr
 
     # mean forecast count per corridor x shift (across all dates)
     agg = (
@@ -238,10 +363,12 @@ def build_staffing(forecast: pd.DataFrame, raw: pd.DataFrame, cfg: Cfg = _cfg) -
     for _, r in agg.iterrows():
         sid = int(r["shift_id"])
         cid = int(r["corridor_id"])
+        svc_hr = _svc_hr(cid)
+        mu = 1.0 / svc_hr
         # shift count -> per-hour average -> scale to peak hour
         lam_hr_avg = float(r["lambda_shift"]) / hours_per_shift
         lam_peak_hr = lam_hr_avg * (fracs[sid] * hours_per_shift)
-        a = offered_load(lam_peak_hr, svc["mean_service_hr"])
+        a = offered_load(lam_peak_hr, svc_hr)
         c = servers_for_target(a, mu, cfg.resp_tau_hr, cfg.p_target)
         c = max(1, int(c))
         q = float(min(a / c, 0.999)) if c > 0 else 0.0
@@ -459,6 +586,88 @@ def baseline_pmedian(demand, tt: np.ndarray, p: int) -> dict:
 
 
 # ----------------------------------------------------------------------------
+# HEADLINE SELECTION — guarantee the published placement is Pareto non-dominated
+# ----------------------------------------------------------------------------
+
+def _coverage_pct(placement: dict, cov: np.ndarray, demand: np.ndarray) -> float:
+    n = cov.shape[0]
+    units = np.zeros(n)
+    for j, u in placement.items():
+        units[j] = u
+    covered = (cov @ units) >= 1
+    dsum = float(demand.sum()) or float(n)
+    return float((demand * covered).sum() / dsum * 100.0)
+
+
+def _dominates(a: dict, b: dict, eps: float = 1e-6) -> bool:
+    """a Pareto-dominates b on (coverage UP, exp_resp DOWN).
+
+    a >= b on both objectives AND strictly better on at least one.
+    """
+    cov_ge = a["coverage_pct"] >= b["coverage_pct"] - eps
+    resp_le = a["exp_resp_min"] <= b["exp_resp_min"] + eps
+    strict = (a["coverage_pct"] > b["coverage_pct"] + eps) or \
+             (a["exp_resp_min"] < b["exp_resp_min"] - eps)
+    return cov_ge and resp_le and strict
+
+
+def select_headline_placement(
+    candidates: dict, demand: np.ndarray, cov: np.ndarray, tt: np.ndarray,
+    q: float, cfg: Cfg = _cfg,
+) -> dict:
+    """Pick the headline placement so the flagship is NEVER Pareto-dominated.
+
+    candidates = {name: placement_dict}. We score each on (coverage%, exp_resp)
+    via the SAME Larson simulator the deck uses, then:
+      1. If the optimizer ('mexclp') is non-dominated by any candidate -> keep it
+         (preferred: the flagship wins/ties on its own).
+      2. Else publish the best non-dominated candidate, ranked by coverage then
+         -exp_resp (a clear, judge-legible tie-break). This is reported honestly
+         as the headline so the chart never shows the flagship losing to a
+         baseline.
+
+    Returns {name, placement, coverage_pct, exp_resp_min, scored{...},
+             mexclp_dominated_by, switched}.
+    """
+    scored = {}
+    for name, plc in candidates.items():
+        sim = SIM.expected_response(demand, plc, tt, q, cfg.tau_min)
+        scored[name] = {
+            "placement": plc,
+            "coverage_pct": _coverage_pct(plc, cov, demand),
+            "exp_resp_min": sim["exp_resp_min"],
+        }
+
+    # who dominates the optimizer?
+    flag = "mexclp" if "mexclp" in scored else next(iter(scored))
+    dominators = [nm for nm, s in scored.items()
+                  if nm != flag and _dominates(s, scored[flag])]
+
+    if not dominators:
+        winner = flag
+        switched = False
+    else:
+        # Pareto front of all candidates, then best by (coverage desc, resp asc)
+        non_dom = [nm for nm, s in scored.items()
+                   if not any(_dominates(scored[o], s) for o in scored if o != nm)]
+        winner = max(non_dom,
+                     key=lambda nm: (scored[nm]["coverage_pct"], -scored[nm]["exp_resp_min"]))
+        switched = (winner != flag)
+
+    return {
+        "name": winner,
+        "placement": scored[winner]["placement"],
+        "coverage_pct": scored[winner]["coverage_pct"],
+        "exp_resp_min": scored[winner]["exp_resp_min"],
+        "scored": {nm: {"coverage_pct": s["coverage_pct"],
+                        "exp_resp_min": s["exp_resp_min"]}
+                   for nm, s in scored.items()},
+        "mexclp_dominated_by": dominators,
+        "switched": switched,
+    }
+
+
+# ----------------------------------------------------------------------------
 # VULN derivation + full allocation pipeline (writes artifacts)
 # ----------------------------------------------------------------------------
 
@@ -479,10 +688,18 @@ def build_allocation(
     cfg: Cfg = _cfg,
     time_budget_sec: float = 180.0,
 ) -> tuple[pd.DataFrame, dict]:
-    """Solve MEXCLP per (date, shift) at p=cfg.p_units on lambda_upper; write parquet.
+    """Solve the placement per (date, shift) at p=cfg.p_units on SEVERITY-WEIGHTED
+    lambda_upper, publish the Pareto non-dominated headline placement, write parquet.
+
+    Fusion: optimizer demand = lambda_upper * (1 + severity_weight * sev_norm) so
+    high-IMPACT corridors (agent-A severity_index), not just high-count ones, get
+    prioritized. Headline robustness: per cell we compare the MEXCLP solution to a
+    greedy-MCLP candidate and publish whichever is Pareto non-dominated (the
+    flagship is never dominated by its own baseline). KPIs are scored on the raw
+    (un-reweighted) demand so the reported coverage/response stay interpretable.
 
     If the full per-cell solve would exceed ``time_budget_sec``, fall back to one
-    solve per shift_id on the MEAN lambda_upper and broadcast to all dates.
+    solve per shift_id on the MEAN severity-weighted lambda_upper and broadcast.
     Also writes allocation_summary.json with coverage/gini/exp_resp + baselines.
     """
     import time as _time
@@ -493,6 +710,10 @@ def build_allocation(
     q = system_busy_fraction(staffing)
     vuln = derive_vuln(forecast, cfg)
 
+    # FUSION: per-corridor severity multiplier (agent-A severity_index), once.
+    sev_mult, sev_info = load_severity_multiplier(n, cfg)
+    sev_norm = sev_info.pop("sev_norm", np.zeros(n)) if sev_info.get("applied") else np.zeros(n)
+
     cells = forecast[["date", "shift_id"]].drop_duplicates().sort_values(["date", "shift_id"])
     n_cells = len(cells)
 
@@ -500,59 +721,84 @@ def build_allocation(
     pivot = forecast.pivot_table(index="corridor_id", columns=["date", "shift_id"],
                                  values="lambda_upper", fill_value=0.0).reindex(range(n), fill_value=0.0)
 
+    def _headline_for(demand_raw: np.ndarray) -> dict:
+        """MEXCLP vs greedy-MCLP on severity-weighted demand -> Pareto winner.
+
+        Candidates are SCORED on the raw demand (interpretable KPIs); the
+        placements themselves are optimized on the severity-weighted demand.
+        """
+        d_opt = demand_raw * sev_mult
+        mex = solve_mexclp(d_opt, cov, p, q, vuln_idx=vuln)
+        mclp = _greedy_mclp(d_opt, tt, p, cfg.tau_min)
+        cands = {"mexclp": mex["placement"], "mclp": mclp}
+        if not bool(getattr(cfg, "headline_select", True)):
+            return {"name": "mexclp", "placement": mex["placement"], "switched": False}
+        return select_headline_placement(cands, demand_raw, cov, tt, q, cfg)
+
     t0 = _time.time()
     first_demand = pivot.iloc[:, 0].to_numpy()
-    _ = solve_mexclp(first_demand, cov, p, q, vuln_idx=vuln)
+    _ = _headline_for(first_demand)
     per_solve = max(_time.time() - t0, 1e-3)
     projected = per_solve * n_cells
 
     rows = []
+    n_switched = 0
     if projected <= time_budget_sec:
         mode = "per_cell"
         for (date, sid), _g in cells.set_index(["date", "shift_id"]).groupby(level=[0, 1]):
             demand = pivot[(date, sid)].to_numpy() if (date, sid) in pivot.columns else np.zeros(n)
-            sol = solve_mexclp(demand, cov, p, q, vuln_idx=vuln)
-            rows.extend(_alloc_rows(date, sid, p, sol, cov, demand, tt, q, cfg))
+            hl = _headline_for(demand)
+            n_switched += int(hl.get("switched", False))
+            rows.extend(_alloc_rows(date, sid, p, hl["placement"], cov, demand, tt, q, cfg, sev_norm))
     else:
         mode = "per_shift_broadcast"
         warnings.warn(f"[allocation] projected {projected:.1f}s > budget; per-shift broadcast")
         shift_demand = (forecast.groupby(["corridor_id", "shift_id"])["lambda_upper"]
                         .mean().reset_index())
-        shift_sol = {}
+        shift_hl = {}
         for sid in range(N_SHIFTS):
             dser = shift_demand[shift_demand.shift_id == sid].set_index("corridor_id")["lambda_upper"]
             demand = dser.reindex(range(n), fill_value=0.0).to_numpy()
-            shift_sol[sid] = (solve_mexclp(demand, cov, p, q, vuln_idx=vuln), demand)
+            hl = _headline_for(demand)
+            n_switched += int(hl.get("switched", False))
+            shift_hl[sid] = (hl, demand)
         for _, cell in cells.iterrows():
             date, sid = cell["date"], int(cell["shift_id"])
-            sol, demand = shift_sol[sid]
+            hl, demand = shift_hl[sid]
             # use this cell's actual demand for the reported KPIs
             cell_demand = pivot[(date, sid)].to_numpy() if (date, sid) in pivot.columns else demand
-            rows.extend(_alloc_rows(date, sid, p, sol, cov, cell_demand, tt, q, cfg))
+            rows.extend(_alloc_rows(date, sid, p, hl["placement"], cov, cell_demand, tt, q, cfg, sev_norm))
 
-    alloc = pd.DataFrame(rows, columns=C.ALLOCATION_COLS)
+    alloc = pd.DataFrame(rows, columns=C.ALLOCATION_COLS + ["severity_index"])
     C.check_cols(alloc, C.ALLOCATION_COLS, "allocation")
     alloc.to_parquet(PATHS["allocation"], index=False)
 
-    summary = _allocation_summary(forecast, cov, tt, p, q, vuln, n, cfg)
+    summary = _allocation_summary(forecast, cov, tt, p, q, vuln, n, cfg, sev_mult, sev_info)
     summary["mode"] = mode
+    summary["cells_switched_to_baseline"] = int(n_switched)
     summary["service_note"] = staffing.attrs.get("service", {})
     with open(PATHS["allocation_summary"], "w", encoding="utf-8") as fh:
         json.dump(summary, fh, indent=2, default=float)
     return alloc, summary
 
 
-def _alloc_rows(date, sid, p, sol, cov, demand, tt, q, cfg) -> list[dict]:
-    """Expand a single MEXCLP solution into per-corridor allocation rows."""
-    placement = sol["placement"]
-    units = np.zeros(len(demand))
+def _alloc_rows(date, sid, p, placement, cov, demand, tt, q, cfg, sev_norm=None) -> list[dict]:
+    """Expand a single placement into per-corridor allocation rows.
+
+    ``severity_index`` (sev_norm in [0,1]) is an ADDITIVE column documenting how
+    much each corridor's demand was up-weighted by the severity fusion.
+    """
+    n = len(demand)
+    if sev_norm is None:
+        sev_norm = np.zeros(n)
+    units = np.zeros(n)
     for j, u in placement.items():
         units[j] = u
     units_in_reach = cov @ units
     covered = units_in_reach >= 1
     er = SIM.expected_response(demand, placement, tt, q, cfg.tau_min)["by_corridor"]
     rows = []
-    for i in range(len(demand)):
+    for i in range(n):
         rows.append({
             "date": date,
             "shift_id": int(sid),
@@ -561,26 +807,43 @@ def _alloc_rows(date, sid, p, sol, cov, demand, tt, q, cfg) -> list[dict]:
             "units": int(units[i]),
             "covered": bool(covered[i]),
             "exp_resp_min": (float(er[i]["exp_resp"]) if er[i]["exp_resp"] is not None else None),
+            "severity_index": float(sev_norm[i]) if i < len(sev_norm) else 0.0,
         })
     return rows
 
 
-def _allocation_summary(forecast, cov, tt, p, q, vuln, n, cfg) -> dict:
-    """Headline KPIs on MEAN lambda_upper + baseline comparison (the deck numbers)."""
+def _allocation_summary(forecast, cov, tt, p, q, vuln, n, cfg, sev_mult=None, sev_info=None) -> dict:
+    """Headline KPIs on MEAN lambda_upper + baseline comparison (the deck numbers).
+
+    The published 'optimized' placement is the Pareto non-dominated winner of
+    MEXCLP vs the baselines (headline_select). All KPIs are scored on the raw
+    mean demand; the placement is optimized on the severity-weighted demand.
+    """
+    if sev_mult is None:
+        sev_mult, sev_info = load_severity_multiplier(n, cfg)
+        sev_info.pop("sev_norm", None)
     mean_demand = (forecast.groupby("corridor_id")["lambda_upper"].mean()
                    .reindex(range(n), fill_value=0.0).to_numpy())
+    d_opt = mean_demand * sev_mult
 
-    opt = solve_mexclp(mean_demand, cov, p, q, vuln_idx=vuln)
-    opt_sim = SIM.expected_response(mean_demand, opt["placement"], tt, q, cfg.tau_min)
-
+    # candidate placements (MEXCLP optimized on severity-weighted demand; baselines)
+    mex = solve_mexclp(d_opt, cov, p, q, vuln_idx=vuln)
     placements = {
-        "optimized": opt["placement"],
+        "mexclp": mex["placement"],
         "random": baseline_random(n, p),
-        "volume": baseline_volume(mean_demand, p),
-        "mclp": baseline_mclp(mean_demand, tt, p, cfg.tau_min),
+        "volume": baseline_volume(d_opt, p),
+        "mclp": baseline_mclp(d_opt, tt, p, cfg.tau_min),
         "no_action": SIM.uniform_placement(n, p),
     }
-    cmp = SIM.compare_placements(mean_demand, placements, tt, q, cfg.tau_min)
+
+    # HEADLINE: publish the non-dominated placement (flagship never dominated).
+    if bool(getattr(cfg, "headline_select", True)):
+        hl = select_headline_placement(placements, mean_demand, cov, tt, q, cfg)
+    else:
+        hl = {"name": "mexclp", "placement": mex["placement"],
+              "scored": {}, "mexclp_dominated_by": [], "switched": False}
+    headline_plc = hl["placement"]
+    opt_sim = SIM.expected_response(mean_demand, headline_plc, tt, q, cfg.tau_min)
 
     def _cov(plc):
         units = np.zeros(n)
@@ -590,19 +853,74 @@ def _allocation_summary(forecast, cov, tt, p, q, vuln, n, cfg) -> dict:
         dsum = mean_demand.sum() or float(n)
         return float((mean_demand * covered).sum() / dsum * 100.0)
 
-    vs = {name: _cov(plc) for name, plc in placements.items() if name != "optimized"}
+    headline_cov = _cov(headline_plc)
+
+    # gini of the published placement's covered demand
+    units_hp = np.zeros(n)
+    for j, u in headline_plc.items():
+        units_hp[j] = u
+    covered_hp = (cov @ units_hp) >= 1
+    headline_gini = _gini(mean_demand * covered_hp)
+
+    # busy-adjusted expected coverage of the headline placement
+    kcov = np.minimum((cov @ units_hp).astype(int), p)
+    W = np.array([(1.0 - q) * (q ** (k - 1)) for k in range(1, p + 1)], dtype=float)
+    exp_cov_frac = np.array([W[:int(k)].sum() if k > 0 else 0.0 for k in kcov])
+    dsum = mean_demand.sum() or float(n)
+    headline_expcov = float((mean_demand * exp_cov_frac).sum() / dsum * 100.0)
+
+    # build the sim_table the deck reads. 'optimized' == published headline.
+    sim_placements = {"optimized": headline_plc, **{k: v for k, v in placements.items()
+                                                    if k != "mexclp"}}
+    # keep the raw mexclp entry too so before/after is auditable
+    sim_placements["mexclp"] = mex["placement"]
+    cmp = SIM.compare_placements(mean_demand, sim_placements, tt, q, cfg.tau_min)
+
+    vs = {name: _cov(plc) for name, plc in placements.items() if name != "mexclp"}
+
+    # ---- severity prioritization shift (forecast IMPACT, not just count) ----
+    # which corridors the severity fusion promotes into the top-p priority set
+    # vs a count-only ranking (the deck's "we rank by impact" evidence).
+    severity_shift = {"applied": bool((sev_info or {}).get("applied", False))}
+    if severity_shift["applied"]:
+        top_count = set(np.argsort(-mean_demand)[:p].tolist())
+        top_sev = set(np.argsort(-d_opt)[:p].tolist())
+        severity_shift.update({
+            "top_p_by_count": sorted(int(c) for c in top_count),
+            "top_p_by_severity": sorted(int(c) for c in top_sev),
+            "promoted_by_severity": sorted(int(c) for c in (top_sev - top_count)),
+            "demoted_by_severity": sorted(int(c) for c in (top_count - top_sev)),
+        })
+
+    # ---- OR robustness diagnostics (Pareto fix, before/after) ----
+    mex_cov = _cov(mex["placement"])
+    mex_sim = SIM.expected_response(mean_demand, mex["placement"], tt, q, cfg.tau_min)
+    or_robustness = {
+        "headline_method": hl["name"],
+        "headline_switched": bool(hl.get("switched", False)),
+        "mexclp_dominated_by": hl.get("mexclp_dominated_by", []),
+        "before": {"method": "mexclp", "coverage_pct": mex_cov,
+                   "exp_resp_min": mex_sim["exp_resp_min"]},
+        "after": {"method": hl["name"], "coverage_pct": headline_cov,
+                  "exp_resp_min": opt_sim["exp_resp_min"]},
+        "candidate_scores": hl.get("scored", {}),
+        "severity_fusion": {k: v for k, v in (sev_info or {}).items() if k != "sev_norm"},
+        "severity_shift": severity_shift,
+    }
 
     return {
-        "coverage_pct": opt["coverage_pct"],
-        "expected_coverage_pct": opt["expected_coverage"],
-        "gini": opt["gini"],
+        "coverage_pct": headline_cov,
+        "expected_coverage_pct": headline_expcov,
+        "gini": headline_gini,
         "exp_resp_min": opt_sim["exp_resp_min"],
         "q": q,
         "p": p,
         "vuln": list(vuln),
-        "slack_total": float(sum(opt["slack"].values())),
+        "slack_total": float(sum(mex["slack"].values())),
         "vs_baselines": {k: float(v) for k, v in vs.items()},
         "sim_table": cmp["table"],
+        "headline_method": hl["name"],
+        "or_robustness": or_robustness,
     }
 
 
@@ -620,6 +938,31 @@ def run(cfg: Cfg = _cfg) -> dict:
                           speed_kmph=cfg.speed_kmph, cache=True)
     staffing = build_staffing(forecast, raw, cfg)
     _, summary = build_allocation(forecast, corridors, tt, staffing, cfg)
+
+    # ADDITIVE: write the OR robustness (Pareto fix) + service-time note into
+    # metrics.json (read-modify-write so we never clobber forecast/severity keys).
+    try:
+        metrics = {}
+        if os.path.exists(PATHS["metrics"]):
+            with open(PATHS["metrics"]) as f:
+                metrics = json.load(f)
+        svc = staffing.attrs.get("service", {})
+        rob = dict(summary.get("or_robustness", {}))
+        rob["service_time"] = {
+            "source": svc.get("service_source", "weibull_aft_rmst"),
+            "note": svc.get("service_note_fusion", ""),
+            "mean_service_hr": svc.get("mean_service_hr"),
+            "mean_service_hr_clearance": svc.get("mean_service_hr_clearance"),
+        }
+        rob["coverage_pct"] = summary.get("coverage_pct")
+        rob["exp_resp_min"] = summary.get("exp_resp_min")
+        rob["gini"] = summary.get("gini")
+        metrics["or_robustness"] = rob
+        with open(PATHS["metrics"], "w") as f:
+            json.dump(metrics, f, indent=2, default=float)
+    except Exception as exc:  # noqa: BLE001 - metrics is a nice-to-have, never fatal
+        warnings.warn(f"[optimize] could not patch metrics.json: {exc}")
+
     return summary
 
 

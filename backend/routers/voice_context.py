@@ -26,6 +26,10 @@ async def voice_context(
     ctx: AppCtx = Depends(get_ctx),
     date: str | None = Query(default=None),
     shift: ShiftId = Query(default=ShiftId.S1),
+    t: str | None = Query(
+        default=None,
+        description="Replay clock ISO timestamp (filters incidents, busts etag bucket).",
+    ),
     if_none_match: str | None = Header(default=None, alias="If-None-Match"),
 ) -> VoiceContextRes | Response:
     try:
@@ -34,7 +38,9 @@ async def voice_context(
     except BadRequest as e:
         raise HTTPException(status_code=422, detail=str(e))
 
-    out = await run_in_threadpool(voice_context_svc.build_context, ctx, d, s_int)
+    out = await run_in_threadpool(
+        voice_context_svc.build_context, ctx, d, s_int, replay_clock_t=t,
+    )
     etag = str(out["etag"])
     response.headers["ETag"] = f'"{etag}"'
 

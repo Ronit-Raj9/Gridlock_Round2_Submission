@@ -34,5 +34,6 @@ export const MODEL_METRICS = {
   },
 }
 
-export const BAU_BASELINE = { coverage_pct: 48.9, exp_resp_min: 12.1 }
-export const PRAHARI_BASELINE = { coverage_pct: 90.4, exp_resp_min: 7.9 }
+// Shipped headline: OR switched MEXCLP -> MCLP (allocation_summary.json / metrics.or_robustness)
+export const BAU_BASELINE = { coverage_pct: 48.07, exp_resp_min: 10.81 }   // no-action baseline
+export const PRAHARI_BASELINE = { coverage_pct: 92.09, exp_resp_min: 6.63 } // MCLP headline

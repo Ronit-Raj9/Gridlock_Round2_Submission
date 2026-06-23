@@ -8,7 +8,7 @@ from backend.data.artifacts import AppCtx
 from backend.schemas.common import OkResp, ShiftId
 from backend.schemas.incident import IncidentList
 from backend.services import alerts_svc, audit_svc
-from backend.util import BadRequest, resolve_date, shift_to_internal
+from backend.util import BadRequest, resolve_date, shift_to_api, shift_to_internal
 
 router = APIRouter()
 
@@ -25,7 +25,7 @@ def list_incidents(
     except BadRequest as e:
         raise HTTPException(status_code=422, detail=str(e))
     incidents = alerts_svc.derive_incidents(ctx, d, s_int)
-    return IncidentList(incidents=incidents, source="dataset-replay", date=d, shift=s_int)
+    return IncidentList(incidents=incidents, source="dataset-replay", date=d, shift=shift_to_api(s_int))
 
 
 @router.post("/incidents/{incident_id}/ack", response_model=OkResp, tags=["realtime"])

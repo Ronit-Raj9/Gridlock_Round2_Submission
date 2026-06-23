@@ -2,24 +2,92 @@ import { NextRequest, NextResponse } from 'next/server'
 import { ALLOW_FIXTURES, BACKEND_URL } from '@/lib/env'
 import * as fixtures from '@/lib/api/fixtures'
 import type { ShiftId } from '@/types/domain'
+import type { VoiceContextRes } from '@/types/voice'
+
+const ETAG_REQUEST_HEADERS = ['if-none-match', 'if-match'] as const
+const ETAG_RESPONSE_HEADERS = ['etag', 'cache-control'] as const
+
+const VOICE_CONTEXT_FIXTURE_ETAG = '"prahari-voice-context-fixture-v1"'
+
+function buildVoiceContextFixture(date: string, shift: ShiftId): VoiceContextRes {
+  const asOf = new Date().toISOString()
+  return {
+    as_of: asOf,
+    data_as_of: asOf,
+    t: asOf,
+    etag: VOICE_CONTEXT_FIXTURE_ETAG,
+    forecast_top: [
+      { corridor_id: 4, corridor_name: 'CBD 1', predicted: 6.2 },
+      { corridor_id: 10, corridor_name: 'Mysore Road', predicted: 5.8 },
+      { corridor_id: 7, corridor_name: 'Hosur Road', predicted: 4.9 },
+    ],
+    top_actions: fixtures.getActionsResponse(date, shift, 8).actions.slice(0, 3),
+    unacked_incidents: fixtures.getIncidents(date, shift).slice(0, 2).map((inc) => ({
+      id: inc.id,
+      corridor_id: inc.corridor,
+      corridor_name: inc.corridor_name,
+      tier: inc.tier,
+      ts: inc.ts,
+    })),
+    severity_top: [
+      { corridor_id: 4, corridor_name: 'CBD 1', severity_index: 0.82, share_elevated: 0.41 },
+      { corridor_id: 10, corridor_name: 'Mysore Road', severity_index: 0.74, share_elevated: 0.33 },
+    ],
+    clearance_hints: [
+      { corridor_id: 10, corridor_name: 'Mysore Road', exp_clearance_min: 18 },
+      { corridor_id: 7, corridor_name: 'Hosur Road', exp_clearance_min: 24 },
+    ],
+    hawkes_flags: [
+      { corridor_id: 4, corridor_name: 'CBD 1', cascade_score: 0.67 },
+      { corridor_id: 11, corridor_name: 'ORR East 1', cascade_score: 0.52 },
+    ],
+    model_card: {
+      picp_0_90: 0.91,
+      precision_at_k: 0.78,
+      pai: 0.64,
+      poisson_dev: 0.12,
+      severity_f1: 0.71,
+      clearance_mae_min: 4.2,
+    },
+    diversion_ready: [10, 7, 4],
+  }
+}
 
 async function proxy(req: NextRequest, path: string): Promise<NextResponse | null> {
   const url = `${BACKEND_URL}/${path}${req.nextUrl.search}`
   try {
+    const outbound = new Headers({
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    })
+    for (const name of ETAG_REQUEST_HEADERS) {
+      const value = req.headers.get(name)
+      if (value) outbound.set(name, value)
+    }
+
     const init: RequestInit = {
       method: req.method,
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: outbound,
       signal: AbortSignal.timeout(30_000),
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       init.body = await req.text()
     }
     const res = await fetch(url, init)
+
+    const headers = new Headers({ 'X-Backend-Connected': 'true' })
+    const contentType = res.headers.get('Content-Type')
+    if (contentType) headers.set('Content-Type', contentType)
+    for (const name of ETAG_RESPONSE_HEADERS) {
+      const value = res.headers.get(name)
+      if (value) headers.set(name, value)
+    }
+
+    if (res.status === 304) {
+      return new NextResponse(null, { status: 304, headers })
+    }
+
     const text = await res.text()
-    const headers = new Headers({
-      'Content-Type': res.headers.get('Content-Type') ?? 'application/json',
-      'X-Backend-Connected': 'true',
-    })
     return new NextResponse(text, { status: res.status, headers })
   } catch {
     return null
@@ -78,7 +146,27 @@ async function fixtureResponse(path: string, req: NextRequest): Promise<NextResp
   }
 
   if (path === 'deployments' && req.method === 'POST') {
-    return NextResponse.json({ id: `dep-${Date.now()}`, status: 'published' })
+    const body = await req.json()
+    return NextResponse.json(
+      fixtures.getDeploymentPublish({
+        date: body.date ?? date,
+        shift: (body.shift ?? shift) as ShiftId,
+        placement: body.placement,
+        p: body.p,
+        note: body.note,
+      }),
+    )
+  }
+
+  if (path === 'briefing/approve' && req.method === 'POST') {
+    const body = await req.json()
+    return NextResponse.json(
+      fixtures.getBriefingApprove({
+        date: body.date ?? date,
+        shift: body.shift ?? shift - 1,
+        id: body.id,
+      }),
+    )
   }
 
   if (path.startsWith('incidents/') && path.endsWith('/ack') && req.method === 'POST') {
@@ -143,6 +231,7 @@ async function fixtureResponse(path: string, req: NextRequest): Promise<NextResp
         },
         ack_fatigue_min: body.ack_fatigue_minutes ?? body.ack_fatigue_min ?? 15,
         channels: body.channels ?? ['sse', 'toast', 'whatsapp'],
+        updated_at: new Date().toISOString(),
       }
       return NextResponse.json(fixtures.putAlertSettings(uiBody))
     }
@@ -189,6 +278,28 @@ async function fixtureResponse(path: string, req: NextRequest): Promise<NextResp
   if (path.match(/^clearance\/\d+$/)) {
     const id = Number(path.split('/')[1])
     return NextResponse.json(fixtures.getClearance(id, sp.get('cause_group')))
+  }
+
+  if (path === 'severity') return NextResponse.json(fixtures.getSeverity())
+
+  if (path === 'severity/events') {
+    const cidRaw = sp.get('corridor_id')
+    const cid = cidRaw != null ? Number(cidRaw) : undefined
+    const limit = Number(sp.get('limit') ?? 25)
+    return NextResponse.json(fixtures.getSeverityEvents(cid, limit))
+  }
+
+  if (path === 'clearance') return NextResponse.json(fixtures.getClearanceList())
+
+  if (path === 'post-event') return NextResponse.json(fixtures.getPostEvent())
+
+  if (path === 'model-card/calibration') return NextResponse.json(fixtures.getCalibration())
+
+  if (path === 'diversions') return NextResponse.json(fixtures.getDiversionsList())
+
+  if (path === 'allocation') {
+    const p = Number(sp.get('p') ?? 18)
+    return NextResponse.json(fixtures.getAllocation(date, shift, p))
   }
 
   if (path === 'bandobast' && req.method === 'POST') {
@@ -268,6 +379,34 @@ async function fixtureResponse(path: string, req: NextRequest): Promise<NextResp
   }
   if (path === 'voice/tts' && req.method === 'POST') {
     return NextResponse.json(fixtures.getVoiceTtsFixture())
+  }
+  if (path === 'voice/context' && req.method === 'GET') {
+    const ifNoneMatch = req.headers.get('if-none-match')
+    if (ifNoneMatch === VOICE_CONTEXT_FIXTURE_ETAG) {
+      return new NextResponse(null, {
+        status: 304,
+        headers: {
+          ETag: VOICE_CONTEXT_FIXTURE_ETAG,
+          'Cache-Control': 'private, max-age=30',
+        },
+      })
+    }
+    const payload = buildVoiceContextFixture(date, shift)
+    return NextResponse.json(payload, {
+      headers: {
+        ETag: VOICE_CONTEXT_FIXTURE_ETAG,
+        'Cache-Control': 'private, max-age=30',
+      },
+    })
+  }
+  if (path === 'voice/confirm' && req.method === 'POST') {
+    const body = await req.json().catch(() => ({}))
+    const decision = body.decision === 'cancel' ? 'cancel' : 'confirm'
+    return NextResponse.json(fixtures.getVoiceConfirmFixture(decision))
+  }
+  if (path === 'voice/turn' && req.method === 'POST') {
+    const body = await req.json().catch(() => ({}))
+    return NextResponse.json(fixtures.getVoiceTurnFixture(body))
   }
   if (path === 'voice/transcribe' && req.method === 'POST') {
     return NextResponse.json(fixtures.getVoiceSttFixture())

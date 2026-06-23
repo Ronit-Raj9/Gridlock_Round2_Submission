@@ -9,7 +9,7 @@ from backend.data.artifacts import AppCtx
 from backend.schemas.actions import ActionOverrideReq, ActionsRes
 from backend.schemas.common import OkResp, ShiftId
 from backend.services import actions_svc, audit_svc
-from backend.util import BadRequest, resolve_date, shift_to_internal
+from backend.util import BadRequest, resolve_date, shift_to_api, shift_to_internal
 
 router = APIRouter()
 
@@ -33,6 +33,7 @@ async def list_actions(
     out = await run_in_threadpool(
         actions_svc.recommend, ctx, d, s_int, budget, float(tau), bool(robust),
     )
+    out["shift"] = shift_to_api(out["shift"])
     return ActionsRes(**out)
 
 

@@ -52,7 +52,7 @@ export default function DeployPage() {
 
   const publishMut = useMutation({
     mutationFn: (shiftPlan: ShiftPlanDeployView) =>
-      api.publishDeployment({
+      api.publishPlan({
         date,
         shift: (shiftPlan.shift + 1) as 1 | 2,
         placement: shiftPlan.placement,

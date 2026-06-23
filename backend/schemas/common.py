@@ -27,6 +27,8 @@ class Corridor(BaseModel):
     lat: float
     lon: float
     zone: str | None = None
+    betweenness: float | None = None
+    dist_bottleneck_km: float | None = None
 
 
 class Problem(BaseModel):

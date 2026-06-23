@@ -1,17 +1,17 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Check, ChevronDown, ChevronUp, Loader2, Mic, MicOff, Volume2 } from 'lucide-react'
+import { ChevronDown, ChevronUp, Loader2, Mic, MicOff, Volume2 } from 'lucide-react'
 import { api } from '@/lib/api/client'
 import { useVoiceInput } from '@/hooks/use-voice-input'
-import { getUiSnapshot } from '@/hooks/use-voice-context'
-import { executeVoiceCommands } from '@/lib/voice-executor'
-import { playVoiceB64, stopVoicePlayback } from '@/lib/voice-playback'
+import { useHoldToTalk } from '@/hooks/use-hold-to-talk'
+import { useVoiceTurn } from '@/hooks/use-voice-turn'
+import { stopVoicePlayback } from '@/lib/voice-playback'
+import { VoiceConfirmBar } from '@/components/voice/voice-confirm-bar'
 import { cn } from '@/lib/utils'
-
 
 const SESSION_KEY = 'prahari-voice-session-id'
 
@@ -23,27 +23,45 @@ const VOICE_LANGS = [
 
 type OrbState = 'idle' | 'listening' | 'thinking' | 'speaking' | 'confirm'
 
-function readSessionId(): string | undefined {
-  if (typeof sessionStorage === 'undefined') return undefined
-  return sessionStorage.getItem(SESSION_KEY) ?? undefined
-}
-
-function writeSessionId(id: string) {
-  if (typeof sessionStorage === 'undefined') return
-  sessionStorage.setItem(SESSION_KEY, id)
+/** F10 contract: speaking + stopSpeaking on useVoiceTurn (fallback until landed). */
+function voiceTurnPlayback(voiceTurn: ReturnType<typeof useVoiceTurn>) {
+  const ext = voiceTurn as ReturnType<typeof useVoiceTurn> & {
+    speaking?: boolean
+    stopSpeaking?: () => void
+  }
+  return {
+    speaking: ext.speaking ?? false,
+    stopSpeaking: ext.stopSpeaking ?? stopVoicePlayback,
+  }
 }
 
 export function VoiceOrb() {
   const router = useRouter()
   const pathname = usePathname()
   const [language, setLanguage] = useState('en-IN')
-  const [orbState, setOrbState] = useState<OrbState>('idle')
   const [panelOpen, setPanelOpen] = useState(false)
-  const [transcript, setTranscript] = useState('')
-  const [speakText, setSpeakText] = useState('')
   const [lastError, setLastError] = useState<string | null>(null)
-  const [confirmPrompt, setConfirmPrompt] = useState<string | null>(null)
-  const busyRef = useRef(false)
+
+  const voiceTurn = useVoiceTurn({
+    sessionKey: SESSION_KEY,
+    confirmMode: 'full',
+    router,
+    language,
+  })
+
+  const {
+    processTurn,
+    busy,
+    transcript,
+    speakText,
+    confirmPrompt,
+    pendingCmd,
+    applyConfirm,
+    cancelConfirm,
+    dataAsOf,
+  } = voiceTurn
+
+  const { speaking, stopSpeaking } = voiceTurnPlayback(voiceTurn)
 
   const { data: voiceStatus, isLoading: statusLoading } = useQuery({
     queryKey: ['voice-status'],
@@ -58,102 +76,47 @@ export function VoiceOrb() {
     onError: (msg) => toast.error(msg),
   })
 
+  const handleTurnStart = useCallback(() => {
+    setLastError(null)
+    setPanelOpen(true)
+  }, [])
+
+  const handleTurnError = useCallback((msg: string) => {
+    setLastError(msg)
+    toast.error(msg)
+  }, [])
+
+  const { onPointerDown, onPointerUp, onPointerLeave, onPointerCancel } = useHoldToTalk({
+    voiceReady,
+    supported,
+    busy,
+    recording,
+    stopSpeaking,
+    startRecording,
+    stopRecording,
+    processTurn,
+    enabled: voiceEnabled,
+    onTurnStart: handleTurnStart,
+    onTurnError: handleTurnError,
+  })
+
   useEffect(() => () => {
     cleanup()
     stopVoicePlayback()
   }, [cleanup])
 
-  const speakResponse = useCallback(
-    async (text: string) => {
-      if (!text.trim()) return
-      setOrbState('speaking')
-      try {
-        const tts = await api.voiceTts({ text: text.trim(), language })
-        await playVoiceB64(tts.audio_b64, tts.audio_mime)
-      } catch {
-        toast.error('Voice playback failed')
-      }
-    },
-    [language],
-  )
+  const orbState: OrbState =
+    confirmPrompt && !busy && !recording && !speaking
+      ? 'confirm'
+      : recording
+        ? 'listening'
+        : busy
+          ? 'thinking'
+          : speaking
+            ? 'speaking'
+            : 'idle'
 
-  const processTurn = useCallback(
-    async (capture: { audioB64: string; mimeType: string }) => {
-      if (busyRef.current) return
-      busyRef.current = true
-      setOrbState('thinking')
-      setLastError(null)
-
-      try {
-        const res = await api.voiceTurn({
-          audio_b64: capture.audioB64,
-          language,
-          mime_type: capture.mimeType,
-          ui_snapshot: getUiSnapshot(pathname),
-          session_id: readSessionId(),
-        })
-
-        writeSessionId(res.session_id)
-        setTranscript(res.transcript)
-        setSpeakText(res.speak_text)
-        setPanelOpen(true)
-
-        const corridors = await api.corridors().catch(() => [])
-        const exec = await executeVoiceCommands(res.commands, { router, corridors })
-
-        if (exec.needsUiConfirm) {
-          setConfirmPrompt(exec.prompt ?? res.needs_confirm?.prompt ?? 'Say confirm to proceed')
-          setOrbState('confirm')
-        } else if (res.needs_confirm) {
-          setConfirmPrompt(res.needs_confirm.prompt ?? 'Say confirm to proceed')
-          setOrbState('confirm')
-        }
-
-        if (res.sources?.length) {
-          toast.message('Grounded', {
-            description: res.sources
-              .map((s) => {
-                const kind = (s as { kind?: string }).kind
-                return kind ?? Object.keys(s)[0] ?? 'source'
-              })
-              .slice(0, 4)
-              .join(' · '),
-          })
-        }
-
-        await speakResponse(res.speak_text)
-
-        if (!res.needs_confirm) {
-          setOrbState('idle')
-          setConfirmPrompt(null)
-        }
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Voice turn failed'
-        setLastError(msg)
-        setPanelOpen(true)
-        setOrbState(confirmPrompt ? 'confirm' : 'idle')
-        toast.error(msg, { duration: 5000 })
-      } finally {
-        busyRef.current = false
-      }
-    },
-    [confirmPrompt, language, pathname, router, speakResponse],
-  )
-
-  const handlePointerDown = useCallback(async () => {
-    if (!voiceReady || !supported || busyRef.current) return
-    stopVoicePlayback()
-    setOrbState('listening')
-    await startRecording()
-  }, [voiceReady, supported, startRecording])
-
-  const handlePointerUp = useCallback(async () => {
-    if (!recording) return
-    const capture = await stopRecording()
-    if (capture) await processTurn(capture)
-    else if (orbState === 'listening') setOrbState(confirmPrompt ? 'confirm' : 'idle')
-  }, [recording, stopRecording, processTurn, orbState, confirmPrompt])
-
+  if (pathname === '/field') return null
   if (statusLoading) return null
   if (!voiceEnabled) return null
 
@@ -191,7 +154,7 @@ export function VoiceOrb() {
               <button
                 key={l.id}
                 type="button"
-                disabled={!voiceReady || orbState === 'thinking' || orbState === 'speaking'}
+                disabled={!voiceReady || busy}
                 onClick={() => setLanguage(l.id)}
                 className={cn(
                   'rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors',
@@ -211,12 +174,14 @@ export function VoiceOrb() {
                 <p className="text-[11px] leading-snug text-[#CF202F]">{lastError}</p>
               </div>
             )}
-            {confirmPrompt && (
-              <div className="flex items-start gap-2 rounded-xl border border-[#ED702F]/30 bg-[#ED702F]/10 px-2.5 py-2">
-                <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#ED702F]" />
-                <p className="text-[11px] leading-snug text-[#5B616E]">{confirmPrompt}</p>
-              </div>
-            )}
+            <VoiceConfirmBar
+              pending={!!pendingCmd}
+              prompt={confirmPrompt}
+              onConfirm={applyConfirm}
+              onCancel={cancelConfirm}
+              busy={busy}
+              size="sm"
+            />
             {transcript && (
               <div>
                 <p className="mb-0.5 text-[10px] font-medium uppercase tracking-wide text-[#9397A0]">You</p>
@@ -229,7 +194,12 @@ export function VoiceOrb() {
                 <p className="text-xs leading-relaxed text-[#5B616E]">{speakText}</p>
               </div>
             )}
-            {!transcript && !speakText && !lastError && (
+            {dataAsOf && (
+              <p className="text-[10px] text-[#9397A0]">
+                Data as of {new Date(dataAsOf).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+              </p>
+            )}
+            {!transcript && !speakText && !lastError && !confirmPrompt && (
               <p className="text-xs text-[#9397A0]">
                 {voiceReady
                   ? 'Hold the mic for 1–2 seconds, then ask e.g. “What’s the situation?” or “Open incidents”.'
@@ -263,7 +233,6 @@ export function VoiceOrb() {
         )}
 
         <div className="relative">
-          {/* State ring */}
           <span
             className={cn(
               'pointer-events-none absolute inset-0 rounded-full transition-all duration-300',
@@ -276,11 +245,11 @@ export function VoiceOrb() {
 
           <button
             type="button"
-            disabled={!voiceReady || !supported || orbState === 'thinking' || orbState === 'speaking'}
-            onPointerDown={handlePointerDown}
-            onPointerUp={handlePointerUp}
-            onPointerLeave={handlePointerUp}
-            onPointerCancel={handlePointerUp}
+            disabled={!voiceReady || !supported || busy}
+            onPointerDown={onPointerDown}
+            onPointerUp={onPointerUp}
+            onPointerLeave={onPointerLeave}
+            onPointerCancel={onPointerCancel}
             className={cn(
               'relative flex h-14 w-14 items-center justify-center rounded-full shadow-lg transition-all',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(0,82,255,0.45)] focus-visible:ring-offset-2',
@@ -297,7 +266,7 @@ export function VoiceOrb() {
           >
             {!voiceReady ? (
               <MicOff className="h-6 w-6" />
-            ) : orbState === 'thinking' ? (
+            ) : busy ? (
               <Loader2 className="h-6 w-6 animate-spin" />
             ) : orbState === 'speaking' ? (
               <Volume2 className="h-6 w-6 animate-pulse" />

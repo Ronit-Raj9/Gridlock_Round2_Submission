@@ -1,20 +1,26 @@
 import { API_BASE } from '@/lib/env'
+import {
+  DEFAULT_DATE,
+  DEFAULT_P,
+  DEFAULT_SHIFT,
+  DEFAULT_TAU,
+} from '@/config/constants'
 import type { ShiftId } from '@/types/domain'
 import type {
   UiSnapshot,
+  VoiceCommand,
   VoiceContextRes,
   VoiceContextResult,
+  InjectScenarioKind,
   VoiceTurnReq,
   VoiceTurnRes,
 } from '@/types/voice'
 import type {
   ActionsResponse,
-  AdvisoryReq,
   AdvisoryRes,
   AlertSettings,
   AnomaliesRes,
   AuditResponse,
-  BandobastReq,
   BandobastRes,
   Briefing,
   ChatResponse,
@@ -48,6 +54,13 @@ import type {
   SurgeRes,
   HawkesRes,
   ClearanceRes,
+  Severity,
+  SeverityEventsRes,
+  ClearanceRow,
+  PostEventReport,
+  Calibration,
+  DiversionsRes,
+  AllocationRow,
   TriageReq,
   TriageRes,
   ValidationPack,
@@ -62,6 +75,14 @@ import type {
   HoysalaUnit,
 } from '@/types/api'
 import {
+  buildCloseCorridorBackendReq,
+  buildDraftOrderBackendReq,
+  normalizeCloseCorridorRes,
+  normalizeDraftOrderRes,
+  type BackendCloseCorridorRes,
+  type BackendDraftOrderRes,
+} from '@/lib/api/normalize-backend'
+import {
   buildGreenCorridorBackendReq,
   buildTriageBackendReq,
   denormalizeAlertSettings,
@@ -73,6 +94,28 @@ import {
 } from '@/lib/api/normalize'
 
 import { parseApiErrorMessage } from '@/lib/api/parse-error'
+
+const SCENARIO_PRESETS: Record<
+  InjectScenarioKind,
+  { corridor: number; magnitude: number }
+> = {
+  rally: { corridor: 5, magnitude: 2.5 },
+  concert: { corridor: 4, magnitude: 3 },
+  vip: { corridor: 2, magnitude: 2 },
+  protest: { corridor: 5, magnitude: 2.5 },
+}
+
+export interface VoiceConfirmRes {
+  commands: VoiceCommand[]
+  speak_text: string
+  cleared: boolean
+}
+
+const voiceContextCache = new Map<string, VoiceContextRes>()
+
+function voiceContextCacheKey(date: string, shift: ShiftId): string {
+  return `${date}:${shift}`
+}
 
 class ApiError extends Error {
   constructor(
@@ -153,15 +196,6 @@ export const api = {
   briefing: (date: string, shift: ShiftId) =>
     fetchJson<Briefing>(`/briefing?date=${encodeURIComponent(date)}&shift=${shift}`),
 
-  injectEvent: (body: {
-    date: string
-    shift: ShiftId
-    corridor: number
-    magnitude?: number
-    p?: number
-    robust?: boolean
-  }) => fetchJson<InjectRes>('/inject-event', { method: 'POST', body: JSON.stringify(body) }),
-
   simulate: (body: {
     date: string
     shift: ShiftId
@@ -170,13 +204,6 @@ export const api = {
     tau?: number
     robust?: boolean
   }) => fetchJson<SimRes>('/simulate', { method: 'POST', body: JSON.stringify(body) }),
-
-  publishDeployment: (body: {
-    date: string
-    shift: ShiftId
-    placement: Record<string, number>
-    note?: string
-  }) => fetchJson<{ id: string; status: string }>('/deployments', { method: 'POST', body: JSON.stringify(body) }),
 
   actions: (date: string, shift: ShiftId, p?: number, tau?: number, robust?: boolean) => {
     const params = new URLSearchParams({ date, shift: String(shift) })
@@ -195,32 +222,147 @@ export const api = {
       body: JSON.stringify({ reason }),
     }),
 
-  closeCorridor: (body: CloseCorridorReq) =>
-    fetchJson<CloseCorridorRes>('/close-corridor', { method: 'POST', body: JSON.stringify(body) }),
-
-  bandobast: (body: BandobastReq) =>
-    fetchJson<BandobastRes>('/bandobast', {
+  closeCorridor: async (
+    arg: number | CloseCorridorReq,
+    ctx?: Partial<Omit<CloseCorridorReq, 'closed_corridor'>>,
+  ) => {
+    const body: CloseCorridorReq =
+      typeof arg === 'number'
+        ? {
+            closed_corridor: arg,
+            date: ctx?.date ?? DEFAULT_DATE,
+            shift: ctx?.shift ?? DEFAULT_SHIFT,
+            p: ctx?.p ?? DEFAULT_P,
+            tau: ctx?.tau ?? DEFAULT_TAU,
+            robust: ctx?.robust ?? true,
+          }
+        : arg
+    const backendReq = buildCloseCorridorBackendReq(body)
+    const raw = await fetchJson<BackendCloseCorridorRes>('/close-corridor', {
       method: 'POST',
-      body: JSON.stringify({
-        event_type: body.event_type,
-        venue_corridor: body.venue_corridor ?? body.corridor_id,
-        expected_crowd: body.expected_crowd ?? body.crowd ?? 25000,
-        date: body.date,
-        shift: body.shift,
-        p: body.p,
-      }),
-    }),
+      body: JSON.stringify(backendReq),
+    })
+    return normalizeCloseCorridorRes(raw, body.closed_corridor)
+  },
 
-  advisory: async (body: AdvisoryReq | number) => {
+  draftAdvisory: async (
+    corridor_id: number,
+    ctx?: { date?: string; shift?: ShiftId; order_text?: string },
+  ) => {
     const res = await fetchJson<AdvisoryRes>('/advisory', {
       method: 'POST',
-      body: JSON.stringify(typeof body === 'number' ? { closed_corridor: body } : body),
+      body: JSON.stringify({
+        closed_corridor: corridor_id,
+        date: ctx?.date ?? DEFAULT_DATE,
+        shift: ctx?.shift ?? DEFAULT_SHIFT,
+        order_text: ctx?.order_text,
+      }),
     })
     return normalizeAdvisory(res)
   },
 
-  draftOrder: (body: DraftOrderReq) =>
-    fetchJson<DraftOrderRes>('/draft-order', { method: 'POST', body: JSON.stringify(body) }),
+  injectScenario: (body: {
+    kind: InjectScenarioKind
+    corridor_id?: number
+    magnitude?: number
+    date?: string
+    shift?: ShiftId
+    p?: number
+    robust?: boolean
+  }) => {
+    const preset = SCENARIO_PRESETS[body.kind]
+    return fetchJson<InjectRes>('/inject-event', {
+      method: 'POST',
+      body: JSON.stringify({
+        date: body.date ?? DEFAULT_DATE,
+        shift: body.shift ?? DEFAULT_SHIFT,
+        corridor: body.corridor_id ?? preset.corridor,
+        magnitude: body.magnitude ?? preset.magnitude,
+        p: body.p ?? DEFAULT_P,
+        robust: body.robust ?? true,
+      }),
+    })
+  },
+
+  publishPlan: (opts?: {
+    date?: string
+    shift?: ShiftId
+    placement?: Record<string, number>
+    p?: number
+    tau?: number
+    robust?: boolean
+    note?: string
+  }) => {
+    const payload: Record<string, unknown> = {
+      date: opts?.date ?? DEFAULT_DATE,
+      shift: opts?.shift ?? DEFAULT_SHIFT,
+      note: opts?.note,
+    }
+    if (opts?.placement && Object.keys(opts.placement).length > 0) {
+      payload.placement = opts.placement
+    }
+    if (opts?.p != null) payload.p = opts.p
+    if (opts?.tau != null) payload.tau = opts.tau
+    if (opts?.robust != null) payload.robust = opts.robust
+    return fetchJson<{ id: string; status: string }>('/deployments', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  generateBandobast: (opts?: {
+    corridor_id?: number
+    event_type?: string
+    expected_crowd?: number
+    date?: string
+    shift?: ShiftId
+    p?: number
+  }) =>
+    fetchJson<BandobastRes>('/bandobast', {
+      method: 'POST',
+      body: JSON.stringify({
+        event_type: opts?.event_type ?? 'match',
+        venue_corridor: opts?.corridor_id ?? 4,
+        expected_crowd: opts?.expected_crowd ?? 25000,
+        date: opts?.date ?? DEFAULT_DATE,
+        shift: opts?.shift ?? DEFAULT_SHIFT,
+        p: opts?.p ?? DEFAULT_P,
+      }),
+    }),
+
+  draftOrder: async (body: DraftOrderReq | { corridor_id?: number; date?: string; shift?: number }) => {
+    const req: DraftOrderReq =
+      'context_type' in body && body.context_type != null
+        ? body
+        : {
+            context_type: 'bandobast',
+            date: body.date ?? DEFAULT_DATE,
+            shift: body.shift ?? DEFAULT_SHIFT - 1,
+            payload: {
+              venue_corridor:
+                'corridor_id' in body ? (body.corridor_id ?? 4) : 4,
+            },
+          }
+    const backendReq = buildDraftOrderBackendReq(req)
+    const raw = await fetchJson<BackendDraftOrderRes>('/draft-order', {
+      method: 'POST',
+      body: JSON.stringify(backendReq),
+    })
+    return normalizeDraftOrderRes(raw)
+  },
+
+  approveBriefing: (opts?: { date?: string; shift?: ShiftId; id?: string }) =>
+    fetchJson<{ ok: boolean; id: string; status: string; published_at: string }>(
+      '/briefing/approve',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          date: opts?.date ?? DEFAULT_DATE,
+          shift: opts?.shift ?? DEFAULT_SHIFT,
+          id: opts?.id,
+        }),
+      },
+    ),
 
   surge: (date: string, shift: ShiftId) =>
     fetchJson<SurgeRes>(`/surge?date=${encodeURIComponent(date)}&shift=${shift}`),
@@ -234,7 +376,9 @@ export const api = {
     return normalizeGreenCorridorRes(raw)
   },
 
-  triage: async (body: TriageReq) => {
+  triage: async (bodyOrId: TriageReq | string) => {
+    const body: TriageReq =
+      typeof bodyOrId === 'string' ? { incident_id: bodyOrId } : bodyOrId
     const backendReq = buildTriageBackendReq(body)
     const raw = await fetchJson<TriageRes>('/triage', {
       method: 'POST',
@@ -254,16 +398,21 @@ export const api = {
     return fetchJson<ClearanceRes>(`/clearance/${corridorId}${q ? `?${q}` : ''}`)
   },
 
-  visionVerify: (body: VisionVerifyReq) =>
-    fetchJson<VisionRes>('/vision/verify', { method: 'POST', body: JSON.stringify(body) }),
+  visionVerify: (bodyOrId: VisionVerifyReq | string) => {
+    const body: VisionVerifyReq =
+      typeof bodyOrId === 'string'
+        ? { image_b64: 'stub-cctv-frame', claim: `incident ${bodyOrId}` }
+        : bodyOrId
+    return fetchJson<VisionRes>('/vision/verify', { method: 'POST', body: JSON.stringify(body) })
+  },
 
   getAlertSettings: async () => {
-    const raw = await fetchJson<AlertSettings & { ack_fatigue_minutes?: number }>('/alert-settings')
+    const raw = await fetchJson<Parameters<typeof normalizeAlertSettings>[0]>('/alert-settings')
     return normalizeAlertSettings(raw)
   },
 
   putAlertSettings: async (body: AlertSettings) => {
-    const raw = await fetchJson<AlertSettings & { ack_fatigue_minutes?: number }>('/alert-settings', {
+    const raw = await fetchJson<Parameters<typeof normalizeAlertSettings>[0]>('/alert-settings', {
       method: 'PUT',
       body: JSON.stringify(denormalizeAlertSettings(body)),
     })
@@ -345,22 +494,32 @@ export const api = {
     shift: ShiftId,
     etag?: string,
   ): Promise<VoiceContextResult> => {
+    const cacheKey = voiceContextCacheKey(date, shift)
     const params = new URLSearchParams({ date, shift: String(shift) })
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
     if (etag) headers['If-None-Match'] = etag
 
     const res = await fetch(`${API_BASE}/voice/context?${params}`, { headers })
-    if (res.status === 304) return { notModified: true }
+    if (res.status === 304) {
+      return { notModified: true }
+    }
     if (!res.ok) {
       const text = await res.text().catch(() => '')
       throw new ApiError(text || res.statusText, res.status)
     }
     const data = (await res.json()) as VoiceContextRes
+    voiceContextCache.set(cacheKey, data)
     return { notModified: false, data }
   },
 
   voiceTurn: (body: VoiceTurnReq) =>
     fetchJson<VoiceTurnRes>('/voice/turn', { method: 'POST', body: JSON.stringify(body) }),
+
+  voiceConfirm: (session_id: string, decision: 'confirm' | 'cancel') =>
+    fetchJson<VoiceConfirmRes>('/voice/confirm', {
+      method: 'POST',
+      body: JSON.stringify({ session_id, decision }),
+    }),
 
   chatStatus: () => fetchJson<ChatStatusRes>('/chat/status'),
 
@@ -378,6 +537,35 @@ export const api = {
   audit: (limit = 50) => fetchJson<AuditResponse>(`/audit?limit=${limit}`),
 
   modelCard: () => fetchJson<ModelCard>('/model-card'),
+
+  /* ─── Theme 2: incident severity / clearance / post-event / calibration ─── */
+
+  severity: () => fetchJson<Severity[]>('/severity'),
+
+  severityEvents: (corridorId?: number, limit?: number) => {
+    const params = new URLSearchParams()
+    if (corridorId != null) params.set('corridor_id', String(corridorId))
+    if (limit != null) params.set('limit', String(limit))
+    const q = params.toString()
+    return fetchJson<SeverityEventsRes>(`/severity/events${q ? `?${q}` : ''}`)
+  },
+
+  clearanceList: () => fetchJson<ClearanceRow[]>('/clearance'),
+
+  postEvent: () => fetchJson<PostEventReport>('/post-event'),
+
+  calibration: () => fetchJson<Calibration>('/model-card/calibration'),
+
+  diversionsList: () => fetchJson<DiversionsRes>('/diversions'),
+
+  allocation: (opts: { date: string; shift: ShiftId; p: number }) => {
+    const params = new URLSearchParams({
+      date: opts.date,
+      shift: String(opts.shift),
+      p: String(opts.p),
+    })
+    return fetchJson<AllocationRow[]>(`/allocation?${params}`)
+  },
 }
 
 export { ApiError }

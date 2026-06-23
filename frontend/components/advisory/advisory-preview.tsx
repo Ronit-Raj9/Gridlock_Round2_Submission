@@ -21,8 +21,7 @@ export function AdvisoryPreview({ closedCorridor, orderText, title = 'Public adv
 
   const genMut = useMutation({
     mutationFn: () =>
-      api.advisory({
-        closed_corridor: closedCorridor,
+      api.draftAdvisory(closedCorridor ?? 10, {
         order_text: orderText,
         date,
         shift,

@@ -101,3 +101,12 @@ desktop.ini
 whatsapp.txt
 Untitled
 skills-lock.json
+
+# ---------- Submission build artifacts / local scratch (not for repo) ----------
+prahari_submission/
+prahari_submission.zip
+*.zip
+submissionRunning.txt
+description.txt
+.claude/
+.pytest_cache/

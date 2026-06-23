@@ -15,17 +15,22 @@ export function unwrapHotspots(res: HotspotsRes | Hotspot[]): Hotspot[] {
   return Array.isArray(res) ? res : res.hotspots
 }
 
-type BackendAlertSettings = {
-  thresholds: { watch: number; warning: number; critical: number }
-  ack_fatigue_minutes: number
+type BackendAlertThresholds = { watch: number; warning: number; critical: number }
+
+type RawAlertSettingsInput = {
+  thresholds: BackendAlertThresholds | AlertSettings['thresholds']
+  ack_fatigue_min?: number
+  ack_fatigue_minutes?: number
+  channels?: string[]
+  updated_at?: string
 }
 
-export function normalizeAlertSettings(raw: BackendAlertSettings & Partial<AlertSettings>): AlertSettings {
-  const th = raw.thresholds as Record<string, number>
+export function normalizeAlertSettings(raw: RawAlertSettingsInput): AlertSettings {
+  const th = raw.thresholds
   const hasRatioKeys = 'watch_ratio' in th
   return {
     thresholds: hasRatioKeys
-      ? (th as AlertSettings['thresholds'])
+      ? th
       : {
           watch_ratio: th.watch ?? 1.5,
           warning_ratio: th.warning ?? 3.0,
@@ -37,7 +42,10 @@ export function normalizeAlertSettings(raw: BackendAlertSettings & Partial<Alert
   }
 }
 
-export function denormalizeAlertSettings(ui: AlertSettings): BackendAlertSettings {
+export function denormalizeAlertSettings(ui: AlertSettings): {
+  thresholds: BackendAlertThresholds
+  ack_fatigue_minutes: number
+} {
   return {
     thresholds: {
       watch: ui.thresholds.watch_ratio,

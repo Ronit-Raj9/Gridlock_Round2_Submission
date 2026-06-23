@@ -89,11 +89,43 @@ export function spanProgress(span: ReplaySpan, t: number): number {
   return Math.min(1, Math.max(0, (t - span.start) / total))
 }
 
+const IST = 'Asia/Kolkata'
+
+/**
+ * Map epoch-ms → operational hour 0–23 in IST (Asia/Kolkata).
+ * Single authority for replay scrubber, frame hour, KPI scrub-P, and voice snapshot.
+ * Voice seek (`set_frame_hour` / seekReplay): use `operationalHourEpoch(date, hour)` —
+ * do NOT use `Date.setUTCHours` (that caused UTC/IST drift vs the on-screen scrubber).
+ */
+export function operationalHour(t: number): number {
+  if (!Number.isFinite(t)) return 0
+  try {
+    const parts = new Intl.DateTimeFormat('en-IN', {
+      timeZone: IST,
+      hour: 'numeric',
+      hour12: false,
+    }).formatToParts(new Date(t))
+    const raw = parts.find((p) => p.type === 'hour')?.value ?? '0'
+    const h = parseInt(raw, 10)
+    return h === 24 ? 0 : h
+  } catch {
+    return 0
+  }
+}
+
+/** Epoch-ms at `hour`:00 IST on calendar `date` (YYYY-MM-DD). For voice seek by hour. */
+export function operationalHourEpoch(date: string, hour: number): number {
+  const h = Math.min(23, Math.max(0, Math.floor(hour)))
+  const ms = Date.parse(`${date}T${String(h).padStart(2, '0')}:00:00+05:30`)
+  return Number.isFinite(ms) ? ms : Date.now()
+}
+
 /** Map epoch-ms → "HH:MM" in IST for honest on-clock display. */
 export function clockLabel(t: number): string {
   if (!Number.isFinite(t)) return '--:--'
   try {
     return new Date(t).toLocaleTimeString('en-IN', {
+      timeZone: IST,
       hour: '2-digit',
       minute: '2-digit',
       hour12: false,

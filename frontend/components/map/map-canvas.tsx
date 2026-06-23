@@ -18,6 +18,9 @@ import { cn } from '@/lib/utils'
 import { useMapStore } from '@/stores/map-store'
 import { useUiStore } from '@/stores/ui-store'
 import { ModelPanel } from '@/components/model-panel'
+import { severityLayer, type SeverityRow } from '@/components/map/layers/severity-layer'
+import { clearanceLayers, type ClearanceRow } from '@/components/map/layers/clearance-layer'
+import { criticalityLayers, type CriticalityPoint } from '@/components/map/layers/criticality-layer'
 
 interface MapCanvasProps {
   corridors: Corridor[]
@@ -122,6 +125,43 @@ export function MapCanvas({
     enabled: layers.hoysala,
     staleTime: 60_000,
   })
+
+  // ML overlay data — fetched lazily only when the matching layer is on.
+  // api.severity()/api.clearanceList() are provided by the data agent; cast
+  // keeps this typed without depending on the (separately-owned) client types.
+  const mlApi = api as unknown as {
+    severity?: () => Promise<SeverityRow[]>
+    clearanceList?: () => Promise<ClearanceRow[]>
+  }
+  const { data: severityRows = [] } = useQuery<SeverityRow[]>({
+    queryKey: ['severity'],
+    queryFn: () => mlApi.severity?.() ?? Promise.resolve([]),
+    enabled: layers.severity && typeof mlApi.severity === 'function',
+    staleTime: 60_000,
+  })
+  const { data: clearanceRows = [] } = useQuery<ClearanceRow[]>({
+    queryKey: ['clearance-list'],
+    queryFn: () => mlApi.clearanceList?.() ?? Promise.resolve([]),
+    enabled: layers.clearance && typeof mlApi.clearanceList === 'function',
+    staleTime: 60_000,
+  })
+
+  /** Network-criticality points built from corridor betweenness fields. */
+  const criticalityPoints = useMemo<CriticalityPoint[]>(() => {
+    return corridors
+      .filter((c) => Number.isFinite(c.lat) && Number.isFinite(c.lon))
+      .map((c) => {
+        const x = c as Corridor & { betweenness?: number; dist_bottleneck_km?: number }
+        return {
+          id: c.id,
+          name: c.name,
+          position: [c.lon, c.lat] as [number, number],
+          betweenness: x.betweenness ?? 0,
+          dist_bottleneck_km: x.dist_bottleneck_km ?? Infinity,
+        }
+      })
+      .filter((p) => p.betweenness > 0 || p.dist_bottleneck_km < 2)
+  }, [corridors])
 
   /** Real OSM road LineStrings per corridor (static file → cache forever). */
   const { data: corridorGeo } = useQuery<CorridorGeoJson>({
@@ -498,6 +538,22 @@ export function MapCanvas({
       )
     }
 
+    // ML severity overlay — PURPLE corridor bands by severity_index.
+    if (layers.severity && severityRows.length) {
+      const l = severityLayer(severityRows, geomById)
+      if (l) result.push(l)
+    }
+
+    // Expected-clearance overlay — road width + minute labels.
+    if (layers.clearance && clearanceRows.length) {
+      result.push(...clearanceLayers(clearanceRows, geomById))
+    }
+
+    // Network-criticality overlay — betweenness halos + bottleneck rings.
+    if (layers.criticality && criticalityPoints.length) {
+      result.push(...criticalityLayers(criticalityPoints))
+    }
+
     return result
   }, [
     riskPoints,
@@ -510,6 +566,10 @@ export function MapCanvas({
     diversion,
     layers,
     hoysalaUnits,
+    severityRows,
+    clearanceRows,
+    criticalityPoints,
+    geomById,
     pulse,
     reduceMotion,
     onCorridorClick,
@@ -750,6 +810,40 @@ export function MapCanvas({
           />
           <span className={cn('text-[11px] font-medium', layers.hoysala ? 'text-[#0052FF]' : 'text-[#5B616E]')}>
             Hoysala GPS
+          </span>
+        </label>
+        <span className="h-3.5 w-px bg-[#EEF0F3]" />
+        <label className="flex cursor-pointer items-center gap-1.5">
+          <input
+            type="checkbox"
+            checked={layers.severity}
+            onChange={() => toggleLayer('severity')}
+            className="accent-[#7C3AED]"
+          />
+          <span className={cn('text-[11px] font-medium', layers.severity ? 'text-[#7C3AED]' : 'text-[#5B616E]')}>
+            Severity
+          </span>
+        </label>
+        <label className="flex cursor-pointer items-center gap-1.5">
+          <input
+            type="checkbox"
+            checked={layers.clearance}
+            onChange={() => toggleLayer('clearance')}
+            className="accent-[#0052FF]"
+          />
+          <span className={cn('text-[11px] font-medium', layers.clearance ? 'text-[#0052FF]' : 'text-[#5B616E]')}>
+            Clearance
+          </span>
+        </label>
+        <label className="flex cursor-pointer items-center gap-1.5">
+          <input
+            type="checkbox"
+            checked={layers.criticality}
+            onChange={() => toggleLayer('criticality')}
+            className="accent-[#F59E0B]"
+          />
+          <span className={cn('text-[11px] font-medium', layers.criticality ? 'text-[#B45309]' : 'text-[#5B616E]')}>
+            Criticality
           </span>
         </label>
       </div>

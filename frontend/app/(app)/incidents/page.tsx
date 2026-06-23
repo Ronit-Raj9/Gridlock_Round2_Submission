@@ -81,6 +81,15 @@ export default function IncidentsPage() {
   const detail = filtered.find((i) => i.id === selected) ?? filtered[0]
   const unackedCount = incidents.filter((i) => !i.acked).length
 
+  const [showWhy, setShowWhy] = useState(false)
+  const { data: severityEvents } = useQuery({
+    queryKey: ['severity-events', detail?.corridor],
+    queryFn: () => api.severityEvents(detail!.corridor),
+    enabled: showWhy && detail?.corridor != null,
+  })
+  const sevEvent = severityEvents?.events?.find((e) => e.corridor_id === detail?.corridor)
+    ?? severityEvents?.events?.[0]
+
   const triageMut = useMutation({
     mutationFn: () =>
       api.triage({
@@ -154,6 +163,7 @@ export default function IncidentsPage() {
                       onClick={() => {
                         setSelected(inc.id)
                         setSelectedCorridor(inc.corridor)
+                        setShowWhy(false)
                       }}
                       className={cn(
                         'flex w-full items-center gap-2 px-2.5 py-1.5 text-left transition-colors',
@@ -184,17 +194,17 @@ export default function IncidentsPage() {
 
         {/* Map */}
         <Panel
-          title={detail ? detail.corridor_name : 'Select an incident'}
+          title={detail?.corridor_name ?? 'Select an incident'}
           meta={
             <span className="font-mono text-[10px] text-[#9397A0]">{corridors.length} corridors</span>
           }
-          bodyClassName="relative p-1.5"
+          bodyClassName="relative min-h-[360px] p-1.5 lg:min-h-[50vh]"
         >
           <MapCanvas
             corridors={corridors}
             forecast={forecast}
             incidents={detail ? [detail] : filtered.slice(0, 8)}
-            className="h-full min-h-0"
+            className="h-full min-h-[320px]"
           />
         </Panel>
 
@@ -234,6 +244,46 @@ export default function IncidentsPage() {
                   <dd className="mt-0.5 font-medium text-[#0A0B0D]">Divert + 1 PCR</dd>
                 </div>
               </dl>
+
+              <div className="rounded-xl border border-[#EEF0F3] bg-white px-3 py-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[10px] font-medium uppercase tracking-wide text-[#9397A0]">
+                    Why critical
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setShowWhy((v) => !v)}
+                    className="text-[11px] font-medium text-[#0052FF] hover:underline"
+                  >
+                    {showWhy ? 'Hide' : 'Explain'}
+                  </button>
+                </div>
+                {showWhy &&
+                  (sevEvent ? (
+                    <div className="mt-2 space-y-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="rounded-full bg-[#FFF0F0] px-2 py-0.5 text-[10px] font-bold capitalize text-[#CF202F]">
+                          {sevEvent.pred_label}
+                        </span>
+                        <span className="font-mono text-[10px] tabular-nums text-[#9397A0]">
+                          P(critical) {(sevEvent.proba_critical * 100).toFixed(0)}%
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {sevEvent.top_drivers.map((d) => (
+                          <span
+                            key={d}
+                            className="rounded-full bg-[#EBF1FF] px-2 py-0.5 text-[10px] font-medium text-[#0052FF]"
+                          >
+                            {d}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="mt-2 text-[11px] text-[#9397A0]">No severity drivers for this corridor.</p>
+                  ))}
+              </div>
 
               {(triageMut.data || visionMut.data) && (
                 <div className="space-y-1.5">

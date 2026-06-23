@@ -63,7 +63,7 @@ export default function DiversionsPage() {
   })
 
   const advisoryMut = useMutation({
-    mutationFn: () => api.advisory({ closed_corridor: closed, date, shift }),
+    mutationFn: () => api.draftAdvisory(closed, { date, shift }),
     onSuccess: (data) => toast.success('Advisory draft ready', { description: data.text.slice(0, 80) + '…' }),
     onError: () => toast.error('Advisory draft failed'),
   })
@@ -88,7 +88,7 @@ export default function DiversionsPage() {
       }
     >
       <div className="flex h-full min-h-0 gap-2 lg:gap-2.5">
-        <div className="relative min-h-0 flex-1 overflow-hidden rounded-xl border border-[#EEF0F3] bg-[#F9FAFB]">
+        <div className="relative min-h-[360px] flex-1 overflow-hidden rounded-xl border border-[#EEF0F3] bg-[#F9FAFB] lg:min-h-[50vh]">
           <MapCanvas
             corridors={corridors}
             forecast={forecast}

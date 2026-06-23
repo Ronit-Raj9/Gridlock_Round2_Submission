@@ -1,0 +1,763 @@
+{
+  "schema": "post_event_report/v1",
+  "description": "closed-loop predicted-vs-actual reconciliation + ranked lessons",
+  "forecast": {
+    "overall": {
+      "n_cells": 9576,
+      "mae": 0.3911,
+      "bias": 0.0011,
+      "rmse": 0.5844,
+      "total_pred": 7072.7,
+      "total_actual": 7062
+    },
+    "rank_calibration_spearman": 0.9974,
+    "per_corridor": [
+      {
+        "corridor_id": 0,
+        "n_cells": 456,
+        "actual": 82.0,
+        "pred": 42.93,
+        "mae": 0.1613,
+        "bias": -0.0857,
+        "status": "ok"
+      },
+      {
+        "corridor_id": 1,
+        "n_cells": 456,
+        "actual": 248.0,
+        "pred": 209.5,
+        "mae": 0.3321,
+        "bias": -0.0844,
+        "status": "ok"
+      },
+      {
+        "corridor_id": 2,
+        "n_cells": 456,
+        "actual": 654.0,
+        "pred": 737.34,
+        "mae": 0.6074,
+        "bias": 0.1828,
+        "status": "over_forecast"
+      },
+      {
+        "corridor_id": 3,
+        "n_cells": 456,
+        "actual": 490.0,
+        "pred": 554.94,
+        "mae": 0.5734,
+        "bias": 0.1424,
+        "status": "over_forecast"
+      },
+      {
+        "corridor_id": 4,
+        "n_cells": 456,
+        "actual": 98.0,
+        "pred": 53.93,
+        "mae": 0.19,
+        "bias": -0.0967,
+        "status": "ok"
+      },
+      {
+        "corridor_id": 5,
+        "n_cells": 456,
+        "actual": 319.0,
+        "pred": 308.51,
+        "mae": 0.3956,
+        "bias": -0.023,
+        "status": "ok"
+      },
+      {
+        "corridor_id": 6,
+        "n_cells": 456,
+        "actual": 159.0,
+        "pred": 118.54,
+        "mae": 0.2736,
+        "bias": -0.0887,
+        "status": "ok"
+      },
+      {
+        "corridor_id": 7,
+        "n_cells": 456,
+        "actual": 288.0,
+        "pred": 273.76,
+        "mae": 0.3472,
+        "bias": -0.0312,
+        "status": "ok"
+      },
+      {
+        "corridor_id": 8,
+        "n_cells": 456,
+        "actual": 178.0,
+        "pred": 136.39,
+        "mae": 0.2993,
+        "bias": -0.0912,
+        "status": "ok"
+      },
+      {
+        "corridor_id": 9,
+        "n_cells": 456,
+        "actual": 427.0,
+        "pred": 442.87,
+        "mae": 0.4899,
+        "bias": 0.0348,
+        "status": "ok"
+      },
+      {
+        "corridor_id": 10,
+        "n_cells": 456,
+        "actual": 904.0,
+        "pred": 1137.09,
+        "mae": 0.7738,
+        "bias": 0.5112,
+        "status": "over_forecast"
+      },
+      {
+        "corridor_id": 11,
+        "n_cells": 456,
+        "actual": 302.0,
+        "pred": 281.48,
+        "mae": 0.3757,
+        "bias": -0.045,
+        "status": "ok"
+      },
+      {
+        "corridor_id": 12,
+        "n_cells": 456,
+        "actual": 390.0,
+        "pred": 380.6,
+        "mae": 0.399,
+        "bias": -0.0206,
+        "status": "ok"
+      },
+      {
+        "corridor_id": 13,
+        "n_cells": 456,
+        "actual": 268.0,
+        "pred": 244.74,
+        "mae": 0.3312,
+        "bias": -0.051,
+        "status": "ok"
+      },
+      {
+        "corridor_id": 14,
+        "n_cells": 456,
+        "actual": 300.0,
+        "pred": 262.71,
+        "mae": 0.354,
+        "bias": -0.0818,
+        "status": "ok"
+      },
+      {
+        "corridor_id": 15,
+        "n_cells": 456,
+        "actual": 347.0,
+        "pred": 336.88,
+        "mae": 0.3895,
+        "bias": -0.0222,
+        "status": "ok"
+      },
+      {
+        "corridor_id": 16,
+        "n_cells": 456,
+        "actual": 106.0,
+        "pred": 63.37,
+        "mae": 0.2262,
+        "bias": -0.0935,
+        "status": "ok"
+      },
+      {
+        "corridor_id": 17,
+        "n_cells": 456,
+        "actual": 283.0,
+        "pred": 248.93,
+        "mae": 0.3563,
+        "bias": -0.0747,
+        "status": "ok"
+      },
+      {
+        "corridor_id": 18,
+        "n_cells": 456,
+        "actual": 708.0,
+        "pred": 815.18,
+        "mae": 0.6474,
+        "bias": 0.235,
+        "status": "over_forecast"
+      },
+      {
+        "corridor_id": 19,
+        "n_cells": 456,
+        "actual": 271.0,
+        "pred": 233.33,
+        "mae": 0.3655,
+        "bias": -0.0826,
+        "status": "ok"
+      },
+      {
+        "corridor_id": 20,
+        "n_cells": 456,
+        "actual": 240.0,
+        "pred": 189.67,
+        "mae": 0.3256,
+        "bias": -0.1104,
+        "status": "under_forecast"
+      }
+    ],
+    "under_forecast_corridors": [
+      {
+        "corridor_id": 20,
+        "bias": -0.1104,
+        "actual": 240.0,
+        "pred": 189.67
+      }
+    ],
+    "over_forecast_corridors": [
+      {
+        "corridor_id": 10,
+        "bias": 0.5112,
+        "actual": 904.0,
+        "pred": 1137.09
+      },
+      {
+        "corridor_id": 18,
+        "bias": 0.235,
+        "actual": 708.0,
+        "pred": 815.18
+      },
+      {
+        "corridor_id": 2,
+        "bias": 0.1828,
+        "actual": 654.0,
+        "pred": 737.34
+      },
+      {
+        "corridor_id": 3,
+        "bias": 0.1424,
+        "actual": 490.0,
+        "pred": 554.94
+      }
+    ]
+  },
+  "severity": {
+    "overall": {
+      "n_events": 8173,
+      "accuracy": 0.9825,
+      "f1_macro": 0.9729,
+      "under_rate": 0.0034,
+      "over_rate": 0.0141,
+      "confusion_true_x_pred": [
+        [
+          2667,
+          8,
+          28
+        ],
+        [
+          26,
+          4461,
+          79
+        ],
+        [
+          2,
+          0,
+          902
+        ]
+      ],
+      "class_names": {
+        "0": "low",
+        "1": "elevated",
+        "2": "critical"
+      },
+      "label_definition": "class2(critical)=closure|dur>=P90 ; class1(elevated)=High ; class0(low)=else"
+    },
+    "by_event_type": [
+      {
+        "event_type": "unplanned",
+        "n": 7706,
+        "accuracy": 0.9849,
+        "under_rate": 0.0036,
+        "over_rate": 0.0114,
+        "mean_true": 0.741,
+        "mean_pred": 0.751
+      },
+      {
+        "event_type": "planned",
+        "n": 467,
+        "accuracy": 0.9422,
+        "under_rate": 0.0,
+        "over_rate": 0.0578,
+        "mean_true": 1.422,
+        "mean_pred": 1.49
+      }
+    ],
+    "by_event_cause": [
+      {
+        "event_cause": "procession",
+        "n": 72,
+        "accuracy": 0.9444,
+        "under_rate": 0.0139,
+        "over_rate": 0.0417,
+        "mean_true": 0.778,
+        "mean_pred": 0.806
+      },
+      {
+        "event_cause": "water_logging",
+        "n": 458,
+        "accuracy": 0.9738,
+        "under_rate": 0.0109,
+        "over_rate": 0.0153,
+        "mean_true": 0.788,
+        "mean_pred": 0.795
+      },
+      {
+        "event_cause": "pot_holes",
+        "n": 537,
+        "accuracy": 0.9926,
+        "under_rate": 0.0056,
+        "over_rate": 0.0019,
+        "mean_true": 0.611,
+        "mean_pred": 0.607
+      },
+      {
+        "event_cause": "accident",
+        "n": 365,
+        "accuracy": 0.9918,
+        "under_rate": 0.0055,
+        "over_rate": 0.0027,
+        "mean_true": 0.507,
+        "mean_pred": 0.507
+      },
+      {
+        "event_cause": "others",
+        "n": 638,
+        "accuracy": 0.9843,
+        "under_rate": 0.0031,
+        "over_rate": 0.0125,
+        "mean_true": 0.793,
+        "mean_pred": 0.803
+      },
+      {
+        "event_cause": "vehicle_breakdown",
+        "n": 4896,
+        "accuracy": 0.9947,
+        "under_rate": 0.0031,
+        "over_rate": 0.0022,
+        "mean_true": 0.728,
+        "mean_pred": 0.727
+      },
+      {
+        "event_cause": "congestion",
+        "n": 136,
+        "accuracy": 1.0,
+        "under_rate": 0.0,
+        "over_rate": 0.0,
+        "mean_true": 0.765,
+        "mean_pred": 0.765
+      },
+      {
+        "event_cause": "construction",
+        "n": 480,
+        "accuracy": 0.9417,
+        "under_rate": 0.0,
+        "over_rate": 0.0583,
+        "mean_true": 1.302,
+        "mean_pred": 1.369
+      },
+      {
+        "event_cause": "public_event",
+        "n": 84,
+        "accuracy": 0.9167,
+        "under_rate": 0.0,
+        "over_rate": 0.0833,
+        "mean_true": 1.405,
+        "mean_pred": 1.512
+      },
+      {
+        "event_cause": "road_conditions",
+        "n": 170,
+        "accuracy": 0.9824,
+        "under_rate": 0.0,
+        "over_rate": 0.0176,
+        "mean_true": 0.829,
+        "mean_pred": 0.853
+      },
+      {
+        "event_cause": "tree_fall",
+        "n": 284,
+        "accuracy": 0.8486,
+        "under_rate": 0.0,
+        "over_rate": 0.1514,
+        "mean_true": 1.137,
+        "mean_pred": 1.352
+      },
+      {
+        "event_cause": "vip_movement",
+        "n": 20,
+        "accuracy": 0.95,
+        "under_rate": 0.0,
+        "over_rate": 0.05,
+        "mean_true": 1.7,
+        "mean_pred": 1.75
+      }
+    ]
+  },
+  "clearance": {
+    "overall": {
+      "n_labelled": 2822,
+      "mae_min": 105.65,
+      "bias_min": -64.59,
+      "median_actual_min": 49.7
+    },
+    "per_corridor": [
+      {
+        "corridor_id": 0,
+        "n": 33,
+        "mae_min": 178.49,
+        "bias_min": -115.01,
+        "actual_med": 51.92,
+        "pred": 74.8
+      },
+      {
+        "corridor_id": 1,
+        "n": 66,
+        "mae_min": 109.47,
+        "bias_min": -69.46,
+        "actual_med": 57.91,
+        "pred": 63.3
+      },
+      {
+        "corridor_id": 2,
+        "n": 257,
+        "mae_min": 94.38,
+        "bias_min": -65.66,
+        "actual_med": 44.19,
+        "pred": 49.5
+      },
+      {
+        "corridor_id": 3,
+        "n": 170,
+        "mae_min": 119.69,
+        "bias_min": -91.71,
+        "actual_med": 54.07,
+        "pred": 54.8
+      },
+      {
+        "corridor_id": 4,
+        "n": 34,
+        "mae_min": 86.8,
+        "bias_min": -55.19,
+        "actual_med": 57.71,
+        "pred": 65.7
+      },
+      {
+        "corridor_id": 5,
+        "n": 130,
+        "mae_min": 85.25,
+        "bias_min": -54.81,
+        "actual_med": 57.22,
+        "pred": 58.3
+      },
+      {
+        "corridor_id": 6,
+        "n": 44,
+        "mae_min": 119.52,
+        "bias_min": -75.23,
+        "actual_med": 89.87,
+        "pred": 83.6
+      },
+      {
+        "corridor_id": 7,
+        "n": 118,
+        "mae_min": 65.4,
+        "bias_min": -29.96,
+        "actual_med": 57.58,
+        "pred": 62.2
+      },
+      {
+        "corridor_id": 8,
+        "n": 64,
+        "mae_min": 57.34,
+        "bias_min": -10.37,
+        "actual_med": 53.51,
+        "pred": 70.0
+      },
+      {
+        "corridor_id": 9,
+        "n": 195,
+        "mae_min": 60.26,
+        "bias_min": -29.29,
+        "actual_med": 52.72,
+        "pred": 55.7
+      },
+      {
+        "corridor_id": 10,
+        "n": 419,
+        "mae_min": 65.4,
+        "bias_min": -35.38,
+        "actual_med": 42.3,
+        "pred": 50.8
+      },
+      {
+        "corridor_id": 11,
+        "n": 122,
+        "mae_min": 124.2,
+        "bias_min": -75.73,
+        "actual_med": 43.43,
+        "pred": 66.5
+      },
+      {
+        "corridor_id": 12,
+        "n": 217,
+        "mae_min": 291.81,
+        "bias_min": -183.42,
+        "actual_med": 108.5,
+        "pred": 145.0
+      },
+      {
+        "corridor_id": 13,
+        "n": 87,
+        "mae_min": 120.06,
+        "bias_min": -79.97,
+        "actual_med": 52.43,
+        "pred": 65.7
+      },
+      {
+        "corridor_id": 14,
+        "n": 113,
+        "mae_min": 66.35,
+        "bias_min": -27.57,
+        "actual_med": 49.33,
+        "pred": 58.5
+      },
+      {
+        "corridor_id": 15,
+        "n": 154,
+        "mae_min": 119.66,
+        "bias_min": -82.69,
+        "actual_med": 64.37,
+        "pred": 68.3
+      },
+      {
+        "corridor_id": 16,
+        "n": 55,
+        "mae_min": 112.95,
+        "bias_min": -41.18,
+        "actual_med": 35.96,
+        "pred": 76.8
+      },
+      {
+        "corridor_id": 17,
+        "n": 94,
+        "mae_min": 131.08,
+        "bias_min": -104.28,
+        "actual_med": 47.43,
+        "pred": 51.9
+      },
+      {
+        "corridor_id": 18,
+        "n": 261,
+        "mae_min": 67.37,
+        "bias_min": -39.27,
+        "actual_med": 34.99,
+        "pred": 46.0
+      },
+      {
+        "corridor_id": 19,
+        "n": 102,
+        "mae_min": 133.35,
+        "bias_min": -69.5,
+        "actual_med": 42.72,
+        "pred": 76.6
+      },
+      {
+        "corridor_id": 20,
+        "n": 87,
+        "mae_min": 69.35,
+        "bias_min": -36.11,
+        "actual_med": 41.8,
+        "pred": 51.6
+      }
+    ],
+    "by_cause": [
+      {
+        "event_cause": "public_event",
+        "n": 59,
+        "mae_min": 397.29,
+        "bias_min": -382.94
+      },
+      {
+        "event_cause": "road_conditions",
+        "n": 31,
+        "mae_min": 386.6,
+        "bias_min": -350.58
+      },
+      {
+        "event_cause": "construction",
+        "n": 238,
+        "mae_min": 357.27,
+        "bias_min": -324.89
+      },
+      {
+        "event_cause": "pot_holes",
+        "n": 33,
+        "mae_min": 320.57,
+        "bias_min": -257.95
+      },
+      {
+        "event_cause": "water_logging",
+        "n": 101,
+        "mae_min": 269.39,
+        "bias_min": -249.07
+      },
+      {
+        "event_cause": "tree_fall",
+        "n": 105,
+        "mae_min": 249.58,
+        "bias_min": -231.35
+      },
+      {
+        "event_cause": "others",
+        "n": 241,
+        "mae_min": 154.43,
+        "bias_min": -122.75
+      },
+      {
+        "event_cause": "procession",
+        "n": 38,
+        "mae_min": 115.0,
+        "bias_min": -70.41
+      },
+      {
+        "event_cause": "congestion",
+        "n": 22,
+        "mae_min": 35.92,
+        "bias_min": -4.65
+      },
+      {
+        "event_cause": "vehicle_breakdown",
+        "n": 1844,
+        "mae_min": 35.77,
+        "bias_min": 10.73
+      },
+      {
+        "event_cause": "accident",
+        "n": 91,
+        "mae_min": 27.82,
+        "bias_min": 10.93
+      }
+    ],
+    "worst_corridors": [
+      {
+        "corridor_id": 12,
+        "n": 217,
+        "mae_min": 291.81,
+        "bias_min": -183.42,
+        "actual_med": 108.5,
+        "pred": 145.0
+      },
+      {
+        "corridor_id": 0,
+        "n": 33,
+        "mae_min": 178.49,
+        "bias_min": -115.01,
+        "actual_med": 51.92,
+        "pred": 74.8
+      },
+      {
+        "corridor_id": 19,
+        "n": 102,
+        "mae_min": 133.35,
+        "bias_min": -69.5,
+        "actual_med": 42.72,
+        "pred": 76.6
+      },
+      {
+        "corridor_id": 17,
+        "n": 94,
+        "mae_min": 131.08,
+        "bias_min": -104.28,
+        "actual_med": 47.43,
+        "pred": 51.9
+      },
+      {
+        "corridor_id": 11,
+        "n": 122,
+        "mae_min": 124.2,
+        "bias_min": -75.73,
+        "actual_med": 43.43,
+        "pred": 66.5
+      }
+    ]
+  },
+  "lessons": [
+    {
+      "domain": "clearance",
+      "severity": 1.0,
+      "finding": "clearance time globally under-estimated by 65 min (MAE 106)",
+      "action": "recalibrate clearance regression (under-prediction biases Erlang service time)",
+      "rank": 1
+    },
+    {
+      "domain": "clearance",
+      "severity": 1.0,
+      "event_cause": "public_event",
+      "finding": "clearance for cause 'public_event' off by MAE 397 min (bias -383)",
+      "action": "add cause 'public_event' interaction to clearance model",
+      "rank": 2
+    },
+    {
+      "domain": "clearance",
+      "severity": 1.0,
+      "event_cause": "road_conditions",
+      "finding": "clearance for cause 'road_conditions' off by MAE 387 min (bias -351)",
+      "action": "add cause 'road_conditions' interaction to clearance model",
+      "rank": 3
+    },
+    {
+      "domain": "clearance",
+      "severity": 1.0,
+      "corridor_id": 12,
+      "finding": "corridor 12 clearance MAE 292 min (pred 145 vs actual~108)",
+      "action": "use corridor-specific clearance prior in OR service-time",
+      "rank": 4
+    },
+    {
+      "domain": "clearance",
+      "severity": 1.0,
+      "corridor_id": 0,
+      "finding": "corridor 0 clearance MAE 178 min (pred 75 vs actual~52)",
+      "action": "use corridor-specific clearance prior in OR service-time",
+      "rank": 5
+    },
+    {
+      "domain": "forecast",
+      "severity": 0.767,
+      "corridor_id": 10,
+      "finding": "corridor 10 OVER-forecast by 0.51 incidents/shift (actual 904 vs pred 1137.1) -> wasted staffing",
+      "action": "trim demand weight / inspect exposure offset for this corridor",
+      "rank": 6
+    },
+    {
+      "domain": "forecast",
+      "severity": 0.352,
+      "corridor_id": 18,
+      "finding": "corridor 18 OVER-forecast by 0.23 incidents/shift (actual 708 vs pred 815.2) -> wasted staffing",
+      "action": "trim demand weight / inspect exposure offset for this corridor",
+      "rank": 7
+    },
+    {
+      "domain": "forecast",
+      "severity": 0.274,
+      "corridor_id": 2,
+      "finding": "corridor 2 OVER-forecast by 0.18 incidents/shift (actual 654 vs pred 737.3) -> wasted staffing",
+      "action": "trim demand weight / inspect exposure offset for this corridor",
+      "rank": 8
+    },
+    {
+      "domain": "forecast",
+      "severity": 0.221,
+      "corridor_id": 20,
+      "finding": "corridor 20 persistently UNDER-forecast by 0.11 incidents/shift (actual 240 vs pred 189.7) -> missed surge",
+      "action": "raise demand weight / add lag-features for this corridor next retrain",
+      "rank": 9
+    }
+  ]
+}

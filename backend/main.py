@@ -40,6 +40,7 @@ _B_ROUTERS = [
     "anomalies", "validation", "corridor_detail", "shift_plan",
     "integrations", "voice", "voice_context", "voice_turn", "rag", "hawkes", "clearance", "drift",
     "draft_order", "surge", "green_corridor", "triage", "vision", "alert_settings",
+    "severity", "post_event", "diversions", "allocation",
 ]
 
 
@@ -49,6 +50,9 @@ async def lifespan(app: FastAPI):
     log.info("loading artifacts", extra={"env": settings.env})
     await db_mod.init(settings)
     app.state.appctx = artifacts_mod.load_all(settings)
+    from backend.routers.drift import warm_drift_cache
+
+    app.state.drift_report = warm_drift_cache()
     log.info("startup complete")
     try:
         yield

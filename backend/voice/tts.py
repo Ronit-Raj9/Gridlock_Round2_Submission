@@ -1,16 +1,13 @@
 """Sarvam Bulbul v3 text-to-speech adapter."""
 from __future__ import annotations
 
-import logging
 from typing import Any
 
-import httpx
-
 from backend.settings import settings
+from backend.voice.sarvam_http import SarvamTtsError, post_json
 
-log = logging.getLogger("prahari.voice.tts")
-
-SARVAM_TTS_URL = f"{settings.sarvam_base_url.rstrip('/')}/text-to-speech"
+# Re-export for backward compatibility.
+__all__ = ["SarvamTtsError", "synthesize"]
 
 # Kannada field voice default per BTP use-case.
 _SPEAKER_BY_LANG: dict[str, str] = {
@@ -28,10 +25,11 @@ def synthesize(
     language: str = "en-IN",
     speaker: str | None = None,
 ) -> dict[str, Any]:
-    """Synthesize speech via Sarvam Bulbul v3. Returns base64 WAV audio."""
-    if not settings.sarvam_api_key:
-        raise RuntimeError("Sarvam API key not configured")
+    """Synthesize speech via Sarvam Bulbul v3.
 
+    Returns a dict with at least ``audio_b64`` and ``audio_mime`` (WAV).
+    Called from ``/voice/tts`` and ``/voice/turn`` when ``include_audio=true``.
+    """
     clean = (text or "").strip()
     if not clean:
         raise ValueError("Text is required for TTS")
@@ -48,21 +46,17 @@ def synthesize(
         "speech_sample_rate": "24000",
         "pace": 1.0,
     }
-    headers = {
-        "api-subscription-key": settings.sarvam_api_key,
-        "Content-Type": "application/json",
-    }
 
-    with httpx.Client(timeout=60.0) as client:
-        resp = client.post(SARVAM_TTS_URL, headers=headers, json=payload)
-        if resp.status_code >= 400:
-            log.warning("Sarvam TTS error %s: %s", resp.status_code, resp.text[:500])
-            resp.raise_for_status()
-        body = resp.json()
+    body = post_json(
+        "text-to-speech",
+        payload=payload,
+        error_cls=SarvamTtsError,
+        kind="tts",
+    )
 
     audios = body.get("audios") or []
     if not audios or not audios[0]:
-        raise RuntimeError("Sarvam returned no audio")
+        raise SarvamTtsError("Sarvam returned no audio")
 
     return {
         "audio_b64": str(audios[0]),

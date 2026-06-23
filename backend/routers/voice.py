@@ -1,10 +1,14 @@
-"""Sarvam voice — Saaras STT + Bulbul TTS (I/O adapters only, HITL)."""
+"""Sarvam voice — Saaras STT + Bulbul TTS (I/O adapters only, HITL).
+
+Import ``_voice_disabled`` from this module for shared voice guard checks
+(e.g. ``from backend.routers.voice import _voice_disabled``).
+"""
 from __future__ import annotations
 
 import logging
-
 from fastapi import APIRouter, HTTPException
 from fastapi.concurrency import run_in_threadpool
+from pydantic import TypeAdapter
 
 from backend.schemas.voice import (
     VoiceStatusRes,
@@ -17,12 +21,15 @@ from backend.schemas.voice import (
     VoiceTtsReq,
     VoiceTtsRes,
 )
+from backend.schemas.voice_turn import VoiceCommand, VoiceConfirmReq, VoiceConfirmRes
 from backend.services import audit_svc
 from backend.settings import settings
 from backend.voice import scripts as voice_scripts
+from backend.voice import session as voice_session
 from backend.voice import stt as stt_adapter
 from backend.voice import tts as tts_adapter
 from backend.voice.stt import SarvamSttError
+from backend.voice.tts import SarvamTtsError
 
 log = logging.getLogger("prahari.voice")
 
@@ -31,6 +38,16 @@ router = APIRouter(prefix="/voice", tags=["voice"])
 _SUPPORTED_LANGS = [
     "en-IN", "kn-IN", "hi-IN", "ta-IN", "te-IN", "bn-IN", "mr-IN", "gu-IN", "ml-IN",
 ]
+
+__all__ = ["router", "_voice_disabled"]
+
+_voice_cmd_adapter = TypeAdapter(VoiceCommand)
+
+
+def _with_confirmed(cmd: VoiceCommand) -> VoiceCommand:
+    if "confirmed" in cmd.model_fields:
+        return cmd.model_copy(update={"confirmed": True})
+    return cmd
 
 
 def _voice_disabled() -> None:
@@ -85,7 +102,7 @@ async def _stt_handler(req: VoiceSttReq) -> VoiceSttRes:
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except SarvamSttError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001
         log.exception("Sarvam STT failed")
         raise HTTPException(status_code=502, detail="Speech recognition failed — try again") from exc
@@ -112,9 +129,11 @@ async def _tts_handler(req: VoiceTtsReq) -> VoiceTtsRes:
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except SarvamTtsError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001
         log.exception("Sarvam TTS failed")
-        raise HTTPException(status_code=502, detail=f"Sarvam TTS error: {exc}") from exc
+        raise HTTPException(status_code=502, detail="Speech synthesis failed — try again") from exc
 
     audit_svc.record("voice.tts", {
         "language": out["language"],
@@ -145,3 +164,43 @@ async def text_to_speech(req: VoiceTtsReq) -> VoiceTtsRes:
 @router.post("/synthesize", response_model=VoiceSynthesizeRes)
 async def synthesize(req: VoiceSynthesizeReq) -> VoiceSynthesizeRes:
     return await _tts_handler(req)
+
+
+@router.post("/confirm", response_model=VoiceConfirmRes)
+async def voice_confirm(req: VoiceConfirmReq) -> VoiceConfirmRes:
+    """Clear backend pending confirm after a UI tap (confirm or cancel)."""
+    _voice_disabled()
+    session = voice_session._fetch(req.session_id)
+    pending = None if session is None else session.pending_confirm
+    if not pending:
+        return VoiceConfirmRes(
+            commands=[],
+            speak_text="Nothing to confirm.",
+            cleared=False,
+        )
+
+    if req.decision == "cancel":
+        voice_session.clear_pending_confirm(req.session_id)
+        return VoiceConfirmRes(
+            commands=[],
+            speak_text="Cancelled.",
+            cleared=True,
+        )
+
+    cmd_dict = dict(pending.get("cmd") or {})
+    try:
+        cmd = _voice_cmd_adapter.validate_python(cmd_dict)
+    except Exception:  # noqa: BLE001 - invalid stored pending
+        log.warning("invalid pending_confirm cmd for session %s", req.session_id)
+        return VoiceConfirmRes(
+            commands=[],
+            speak_text="Pending command invalid — try again.",
+            cleared=False,
+        )
+
+    voice_session.clear_pending_confirm(req.session_id)
+    return VoiceConfirmRes(
+        commands=[_with_confirmed(cmd)],
+        speak_text="Confirmed.",
+        cleared=True,
+    )

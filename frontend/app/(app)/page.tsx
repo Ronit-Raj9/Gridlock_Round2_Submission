@@ -1,7 +1,7 @@
 'use client'
 
 import dynamic from 'next/dynamic'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api } from '@/lib/api/client'
@@ -9,15 +9,15 @@ import { frameToForecast, mergeForecast, selectFrame } from '@/lib/api/frames'
 import { BAU_BASELINE } from '@/config/constants'
 import { kpiSparklinesFromFrames } from '@/lib/sparklines'
 import { normalizeDiversion } from '@/lib/diversion'
-import { clockLabel, deriveReplay, spanProgress } from '@/lib/replay'
+import { clockLabel, deriveReplay, operationalHour, spanProgress } from '@/lib/replay'
 import { useShiftContext } from '@/hooks/use-shift-context'
 import { useActions } from '@/hooks/use-actions'
-import { useSSE } from '@/hooks/use-sse'
 import { useConnection } from '@/hooks/use-connection'
-import { useReplayClock } from '@/hooks/use-replay-clock'
 import { useReplayAlerts } from '@/hooks/use-replay-alerts'
 import { useDeploymentStore } from '@/stores/deployment-store'
-import { useKpiStore } from '@/stores/kpi-store'
+import { scrubPFromFrameHour, useKpiStore } from '@/stores/kpi-store'
+import { useOpsStore } from '@/stores/ops-store'
+import { useReplayQueries } from '@/hooks/use-voice-context'
 import { useUiStore } from '@/stores/ui-store'
 import { useAlertStore } from '@/stores/alert-store'
 import { PillButton } from '@/components/coinbase/primitives'
@@ -27,7 +27,6 @@ import { TimeScrubber } from '@/components/map/time-scrubber'
 import { PredictedVsActual } from '@/components/predicted-vs-actual'
 import { useMapStore } from '@/stores/map-store'
 import { useReplayStore } from '@/stores/replay-store'
-import type { DivertRes } from '@/types/api'
 
 const MapCanvas = dynamic(() => import('@/components/map/map-canvas').then((m) => m.MapCanvas), {
   ssr: false,
@@ -53,21 +52,29 @@ export default function CommandCenterPage() {
   const { date, shift } = useShiftContext()
   const p = useDeploymentStore((s) => s.p)
   const setDrawer = useUiStore((s) => s.setDrawer)
-  const sseKpis = useKpiStore()
-  const setKpis = useKpiStore((s) => s.setKpis)
+  const displayKpis = useKpiStore((s) => s.display_kpis)
   const frameHour = useMapStore((s) => s.frameHour)
-  const mapPlaying = useMapStore((s) => s.playing)
   const toggleLayer = useMapStore((s) => s.toggleLayer)
-  const setReplayState = useReplayStore((s) => s.setReplayState)
+  const injectEvent = useOpsStore((s) => s.injectScenarioId) ?? ''
+  const setInjectEvent = useOpsStore((s) => s.setInjectScenarioId)
+  const activeDiversion = useOpsStore((s) => s.injectedDiversion)
+  const setActiveDiversion = useOpsStore((s) => s.setInjectedDiversion)
+  const replay_clock_t = useReplayStore((s) => s.replay_clock_t)
+  const replaySpan = useReplayStore((s) => s.span)
+  const replayPlaying = useReplayStore((s) => s.playing)
+  const replaySpeed = useReplayStore((s) => s.speed)
+  const replayEnded = useReplayStore((s) => s.ended)
+  const replayReducedMotion = useReplayStore((s) => s.reducedMotion)
+  const seekReplay = useReplayStore((s) => s.seekReplay)
+  const toggleReplay = useReplayStore((s) => s.togglePlaying)
+  const setReplaySpeed = useReplayStore((s) => s.setSpeed)
+  const restartReplay = useReplayStore((s) => s.restartReplay)
   const incidents = useAlertStore((s) => s.incidents)
-  const [injectEvent, setInjectEvent] = useState<string>('')
-  const [activeDiversion, setActiveDiversion] = useState<DivertRes | null>(null)
 
   useConnection()
-  useSSE(date, shift)
 
+  const { liveEventList, frames, optimize } = useReplayQueries()
   const { data: corridors = [] } = useQuery({ queryKey: ['corridors'], queryFn: api.corridors })
-  const { data: frames } = useQuery({ queryKey: ['frames', date], queryFn: () => api.frames(date) })
   const { data: actionsRes } = useActions()
   const { data: liveForecast = [] } = useQuery({
     queryKey: ['forecast', date, shift],
@@ -75,26 +82,18 @@ export default function CommandCenterPage() {
     staleTime: 60_000,
   })
 
-  // --- LIVE REPLAY: real ASTraM events streamed at their real (accelerated) time.
-  const { data: eventsRes } = useQuery({
-    queryKey: ['events', date],
-    queryFn: () => api.events(date),
-    staleTime: 60_000,
-    // Degrade gracefully until the /events backend lands — empty replay, map intact.
-    retry: 0,
-  })
-  const liveEventList = useMemo(() => eventsRes?.events ?? [], [eventsRes])
+  const clockT = replay_clock_t ?? replaySpan?.start ?? Date.now()
+  const clockSpan = replaySpan ?? { start: clockT, end: clockT }
 
-  const clock = useReplayClock(liveEventList, date)
   // Per-event replay state at the current clock tick (map + alerts + KPIs share it).
-  const replayFrame = useMemo(() => deriveReplay(liveEventList, clock.t), [liveEventList, clock.t])
+  const replayFrame = useMemo(() => deriveReplay(liveEventList, clockT), [liveEventList, clockT])
   const activeEvents = useMemo(() => replayFrame.filter((e) => e.active), [replayFrame])
   const arrivedEvents = useMemo(() => replayFrame.filter((e) => e.arrived), [replayFrame])
 
   // Independent pulse phase for the live-event halo (only while playing + motion ok).
   const [livePulse, setLivePulse] = useState(0)
   useEffect(() => {
-    if (clock.reducedMotion || !clock.playing) return
+    if (replayReducedMotion || !replayPlaying) return
     let raf = 0
     const tick = () => {
       setLivePulse((Date.now() % 1400) / 1400)
@@ -102,30 +101,29 @@ export default function CommandCenterPage() {
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [clock.reducedMotion, clock.playing])
+  }, [replayReducedMotion, replayPlaying])
 
   // The clock has entered the active shift once it passes the shift's start
   // hour (proactive forecast warnings fire as the shift begins). If the day's
   // events fall outside the nominal window, the span itself gates it.
   const shiftActive = useMemo(() => {
     const startHour = shift === 1 ? 6 : shift === 2 ? 14 : 22
-    return new Date(clock.t).getHours() >= startHour
-  }, [clock.t, shift])
+    return operationalHour(clockT) >= startHour
+  }, [clockT, shift])
 
   // Fire all three alert triggers as the clock crosses them.
   useReplayAlerts({
     frame: replayFrame,
-    t: clock.t,
+    t: clockT,
     forecast: liveForecast,
     shiftActive,
-    enabled: clock.playing || spanProgress(clock.span, clock.t) > 0,
+    enabled: replayPlaying || spanProgress(clockSpan, clockT) > 0,
   })
 
-  const scrubP = useMemo(() => {
-    const pValues = frames?.meta?.p_values ?? [4, 6, 8, 10, 12]
-    const idx = Math.min(pValues.length - 1, Math.floor(((frameHour - 6) / 16) * pValues.length))
-    return pValues[idx] ?? p
-  }, [frames, frameHour, p])
+  const scrubP = useMemo(
+    () => scrubPFromFrameHour(frames, frameHour, p),
+    [frames, frameHour, p],
+  )
 
   const frame = selectFrame(frames, shift, scrubP)
   // Frame risk drives the scrubber (lambda_upper per hour); the real /forecast
@@ -144,19 +142,14 @@ export default function CommandCenterPage() {
     return m
   }, [actionsRes])
 
-  const { data: optimize } = useQuery({
-    queryKey: ['optimize', date, shift, p],
-    queryFn: () => api.optimize({ date, shift, p, tau: 6, robust: true }),
-    enabled: !frame,
-  })
-
   const injectMut = useMutation({
     mutationFn: (preset: (typeof INJECT_EVENTS)[number]) =>
-      api.injectEvent({
+      api.injectScenario({
+        kind: preset.id,
+        corridor_id: preset.corridor,
+        magnitude: preset.magnitude,
         date,
         shift,
-        corridor: preset.corridor,
-        magnitude: preset.magnitude,
         p,
         robust: true,
       }),
@@ -176,40 +169,21 @@ export default function CommandCenterPage() {
 
   const placement = frame?.placement ?? optimize?.placement ?? {}
   const diversion = frame?.diversions ?? activeDiversion
-  const coverage = sseKpis.coverage_pct ?? frame?.coverage_pct ?? optimize?.coverage_pct ?? 0
-  const resp = sseKpis.exp_resp_min ?? frame?.exp_resp_min ?? optimize?.exp_resp_min ?? 0
+  const hasReplay = liveEventList.length > 0
+  const kpis = displayKpis
+  const kpisReady = kpis != null
+  const coverage = kpis?.coverage_pct ?? 0
+  const resp = kpis?.exp_resp_min ?? 0
+  const openCount = kpis?.open_incidents ?? 0
   const baselineCov = frame?.baseline_coverage_pct ?? BAU_BASELINE.coverage_pct
   const baselineResp = frame?.baseline_exp_resp_min ?? BAU_BASELINE.exp_resp_min
 
   const kpiSparks = useMemo(() => kpiSparklinesFromFrames(frames, shift), [frames, shift])
-  // Live KPIs from the replay clock: open = currently-active events; "today so
-  // far" = arrived count. Fall back to SSE / store when no events are loaded.
-  const hasReplay = liveEventList.length > 0
-  const openCount = hasReplay
-    ? activeEvents.length
-    : sseKpis.open_incidents ?? incidents.filter((i) => !i.acked).length
   const incidentsSoFar = arrivedEvents.length
 
   useEffect(() => {
     setDrawer('actions', true)
   }, [setDrawer])
-
-  // Layer A voice snapshot: sync replay clock from scrubber position.
-  useEffect(() => {
-    const base = new Date(`${date}T00:00:00Z`)
-    base.setUTCHours(frameHour, 0, 0, 0)
-    setReplayState({ replay_clock_t: base.getTime(), playing: mapPlaying })
-  }, [date, frameHour, mapPlaying, setReplayState])
-
-  useEffect(() => {
-    if (!frame) return
-    setKpis({
-      coverage_pct: frame.coverage_pct,
-      exp_resp_min: frame.exp_resp_min,
-      units: scrubP,
-      open_incidents: hasReplay ? openCount : incidents.filter((i) => !i.acked).length,
-    })
-  }, [frame, scrubP, incidents, hasReplay, openCount, setKpis])
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2 overflow-hidden p-3 lg:gap-2.5 lg:p-4">
@@ -222,23 +196,29 @@ export default function CommandCenterPage() {
           </p>
         </div>
         <p className="shrink-0 font-mono text-[11px] tabular-nums text-[#9397A0]">
-          {hasReplay ? `Replay ${clockLabel(clock.t)}` : `Replay ${String(frameHour).padStart(2, '0')}:00`}
+          {hasReplay ? `Replay ${clockLabel(clockT)}` : `Replay ${String(frameHour).padStart(2, '0')}:00`}
         </p>
       </div>
 
       <div className="flex shrink-0 flex-col gap-1.5 sm:flex-row sm:items-stretch">
-        <KpiStrip
-          compact
-          coverage={coverage}
-          coverageDelta={coverage - baselineCov}
-          response={resp}
-          responseDelta={-(resp - baselineResp)}
-          units={sseKpis.units ?? scrubP}
-          openIncidents={openCount}
-          coverageSpark={kpiSparks.coverage}
-          responseSpark={kpiSparks.response}
-          unitsSpark={kpiSparks.units}
-        />
+        {kpisReady ? (
+          <KpiStrip
+            compact
+            coverage={coverage}
+            coverageDelta={coverage - baselineCov}
+            response={resp}
+            responseDelta={-(resp - baselineResp)}
+            units={kpis.units ?? scrubP}
+            openIncidents={openCount}
+            coverageSpark={kpiSparks.coverage}
+            responseSpark={kpiSparks.response}
+            unitsSpark={kpiSparks.units}
+          />
+        ) : (
+          <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-dashed border-[#EEF0F3] bg-white px-3 py-2 text-[11px] text-[#9397A0]">
+            Loading KPIs…
+          </div>
+        )}
 
         <div className="flex shrink-0 items-center gap-2 rounded-xl border border-[#EEF0F3] bg-white px-2.5 py-1.5 sm:min-w-[220px] lg:min-w-[260px]">
           <div className="min-w-0 flex-1">
@@ -246,7 +226,7 @@ export default function CommandCenterPage() {
             <ScenarioPicker
               options={INJECT_EVENTS}
               value={injectEvent}
-              onChange={setInjectEvent}
+              onChange={(id) => setInjectEvent(id || null)}
               corridors={corridors}
               disabled={injectMut.isPending}
               className="mt-0.5 min-w-0"
@@ -277,7 +257,9 @@ export default function CommandCenterPage() {
           coverage{' '}
           <span className="font-mono tabular-nums text-[#9397A0]">{baselineCov.toFixed(0)}%</span>
           <span className="mx-1 text-[#9397A0]">→</span>
-          <span className="font-mono font-semibold tabular-nums text-[#098551]">{coverage.toFixed(0)}%</span>
+          <span className="font-mono font-semibold tabular-nums text-[#098551]">
+            {kpisReady ? `${coverage.toFixed(0)}%` : '—'}
+          </span>
         </span>
         {hasReplay && (
           <>
@@ -287,7 +269,7 @@ export default function CommandCenterPage() {
         )}
       </div>
 
-      <div className="relative min-h-0 flex-1 basis-0">
+      <div className="relative min-h-[360px] flex-1 basis-0 lg:min-h-[50vh]">
         <MapCanvas
           corridors={corridors}
           forecast={forecast}
@@ -304,16 +286,16 @@ export default function CommandCenterPage() {
         <TimeScrubber
           variant="floating"
           compact
-          t={clock.t}
-          span={clock.span}
-          playing={clock.playing}
-          speed={clock.speed}
-          ended={clock.ended}
-          reducedMotion={clock.reducedMotion}
-          onToggle={clock.toggle}
-          onSeek={clock.seek}
-          onSpeed={clock.setSpeed}
-          onRestart={clock.restart}
+          t={clockT}
+          span={clockSpan}
+          playing={replayPlaying}
+          speed={replaySpeed}
+          ended={replayEnded}
+          reducedMotion={replayReducedMotion}
+          onToggle={toggleReplay}
+          onSeek={seekReplay}
+          onSpeed={setReplaySpeed}
+          onRestart={restartReplay}
           className="absolute bottom-2 left-2 z-20 w-[min(100%,26rem)]"
         />
       </div>
